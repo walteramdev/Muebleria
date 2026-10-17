@@ -1,20 +1,20 @@
 const express = require("express");
 const productRouter = express.Router();
-const productControler = require("../controllers/productController");
+const productController = require("../controllers/productController");
 
 const { protect } = require("../middleware/authMiddleware");
-const adminGuard = require("../middleware/adminGuard");
+const authorizeRoles = require("../middleware/authorizeRoles");
 
-productRouter.get("/", productControler.getProducts);
-productRouter.get("/:id", productControler.getProductById);
+productRouter.get("/", productController.getProducts);
+productRouter.get("/:id", productController.getProductById);
 
-productRouter.post("/", protect, adminGuard, productControler.createProduct);
-productRouter.put("/:id", protect, adminGuard, productControler.updateProduct);
+productRouter.post("/", protect, authorizeRoles("manager","admin"), productController.createProduct);
+productRouter.put("/:id", protect, authorizeRoles("manager","admin"), productController.updateProduct);
 productRouter.delete(
   "/:id",
   protect,
-  adminGuard,
-  productControler.deleteProduct,
+ authorizeRoles("manager","admin"),
+  productController.deleteProduct,
 );
 
 module.exports = productRouter;

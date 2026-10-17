@@ -21,6 +21,7 @@ const cookieParser = require("cookie-parser");
 const puerto = process.env.PORT || 5000;
 
 const app = express();
+
 app.use(cookieParser());
 
 app.use(
@@ -32,15 +33,19 @@ app.use(
     credentials: true,
   }),
 );
+
 app.use(express.json());
 app.use(loggerMiddleware);
 
 const seedCategories = async () => {
   try {
     const Category = require("./src/models/Category");
+
     const count = await Category.countDocuments();
+
     if (count === 0) {
       console.log("🌱 Sembrando categorías por defecto...");
+
       const defaultCategories = [
         {
           name: "Outdoor",
@@ -68,17 +73,16 @@ const seedCategories = async () => {
             "https://images.unsplash.com/photo-1616594039964-ae9021a400a0?auto=format&fit=crop&w=800&q=80",
         },
       ];
+
       await Category.insertMany(defaultCategories);
-      console.log("✅ Categorías sembradas correctamente.");
+
+      console.log("Categorías sembradas correctamente.");
     }
-  } catch (err) {
-    console.error("❌ Error al sembrar categorías:", err.message);
+  } catch (error) {
+    console.error("Error al sembrar categorías:", error.message);
+    throw error;
   }
 };
-
-connectDB().then(() => {
-  seedCategories();
-});
 
 app.use("/api/users", userRouter);
 app.use("/api/products", productRouter);
@@ -98,14 +102,34 @@ app.use((req, res, next) => {
   next(error);
 });
 
-// Middleware de manejo de errores: uniforma estructura de respuesta y loguea detalles.
+// "Middleware" de manejo de errores.
 app.use((err, req, res, next) => {
-  const statusCode = err.statusCode || 500;
+  const statusCode = err.status || 500;
   const message = err.message || "Error de servidor.";
-  console.error({ statusCode, message, stack: err.stack });
-  res.status(statusCode).json({ error: message });
+
+  console.error({
+    statusCode,
+    message,
+    stack: err.stack,
+  });
+
+  res.status(statusCode).json({
+    error: message,
+  });
 });
 
-app.listen(puerto, () => {
-  console.log("El servidor esta corriendo en el puerto", puerto);
-});
+const startServer = async () => {
+  try {
+    await connectDB();
+    await seedCategories();
+
+    app.listen(puerto, () => {
+      console.log(`El servidor está corriendo en el puerto ${puerto}`);
+    });
+  } catch (error) {
+    console.error("Error al iniciar el servidor:", error);
+    process.exit(1);
+  }
+};
+
+startServer();

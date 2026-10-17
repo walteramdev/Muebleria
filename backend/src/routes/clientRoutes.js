@@ -2,31 +2,49 @@ const express = require("express");
 const clientRouter = express.Router();
 const clientController = require("../controllers/ClientController");
 const { protect } = require("../middleware/authMiddleware");
-const adminGuard = require("../middleware/adminGuard");
+const authorizeRoles = require("../middleware/authorizeRoles");
 
-clientRouter.get("/", protect, adminGuard, clientController.getClients);
+clientRouter.get(
+  "/",
+  protect,
+  authorizeRoles("employee", "manager", "admin"),
+  clientController.getClients,
+);
 clientRouter.get("/:id", protect, clientController.getClientById);
 
 clientRouter.post("/", protect, clientController.createClient);
-clientRouter.put("/:id", protect, clientController.updateClient);
-clientRouter.delete("/:id", protect, adminGuard, clientController.deleteClient);
+clientRouter.put("/:id/profile", protect, clientController.updateClientProfile);
+
+clientRouter.put(
+  "/:id/administrative",
+  protect,
+  authorizeRoles("manager", "admin"),
+  clientController.updateClientAdministrativeData,
+);
+
+clientRouter.delete(
+  "/:id",
+  protect,
+  authorizeRoles("manager", "admin"),
+  clientController.deleteClient,
+);
 
 clientRouter.put(
   "/:id/activate",
   protect,
-  adminGuard,
+  authorizeRoles("manager", "admin"),
   clientController.activateClient,
 );
 clientRouter.put(
   "/:id/deactivate",
   protect,
-  adminGuard,
+  authorizeRoles("manager", "admin"),
   clientController.deactivateClient,
 );
 clientRouter.put(
   "/:id/suspend",
   protect,
-  adminGuard,
+  authorizeRoles("manager", "admin"),
   clientController.suspendClient,
 );
 

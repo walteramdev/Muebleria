@@ -2,13 +2,27 @@ const express = require("express");
 
 const {
   openCashRegisterController,
+  addExpenseController,
   getOpenCashRegisterController,
   closeCashRegisterController,
 } = require("../controllers/CashRegisterController");
+const { protect } = require("../middleware/authMiddleware");
+const authorizeRoles = require("../middleware/authorizeRoles");
 
 const router = express.Router();
 
-router.post("/open", openCashRegisterController);
-router.get("/open", getOpenCashRegisterController);
-router.get("/close", closeCashRegisterController);
+router.post("/open",protect,authorizeRoles("manager", "admin"), openCashRegisterController);
+router.post("/expense",protect,authorizeRoles("manager","admin"),addExpenseController);
+router.get(
+  "/open",
+  protect,
+  authorizeRoles("employee", "manager", "admin"),
+  getOpenCashRegisterController
+);
+router.post(
+  "/close",
+  protect,
+  authorizeRoles("manager", "admin"),
+  closeCashRegisterController
+);
 module.exports = router;

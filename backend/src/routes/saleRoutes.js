@@ -1,9 +1,11 @@
 const express = require("express");
 const { createSaleController } = require("../controllers/SaleController");
+const { protect } = require("../middleware/authMiddleware");
+const authorizeRoles = require("../middleware/authorizeRoles");
 
 const router = express.Router();
 
-router.post("/", createSaleController);
+router.post("/", protect, authorizeRoles("employee", "manager", "admin"), createSaleController);
 
 module.exports = router;
 

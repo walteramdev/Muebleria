@@ -6,31 +6,67 @@ const registerUser = async (req, res, next) => {
   try {
     const { username, email, password } = req.body;
 
-    if (!username || !email || !password) {
-      return res
-        .status(400)
-        .json({ message: "Todos los campos son obligatorios" });
+    // Validar que todos los campos existan
+    if (
+      username === undefined ||
+      email === undefined ||
+      password === undefined
+    ) {
+      return res.status(400).json({
+        message: "Todos los campos son obligatorios",
+      });
     }
 
+    // Validar que sean strings y que no estén vacíos
+    if (
+      typeof username !== "string" ||
+      username.trim() === "" ||
+      typeof email !== "string" ||
+      email.trim() === "" ||
+      typeof password !== "string" ||
+      password.trim() === ""
+    ) {
+      return res.status(400).json({
+        message: "Los campos no pueden estar vacíos",
+      });
+    }
+
+    // Normalizar username y email
+    const normalizedUsername = username.trim();
+    const normalizedEmail = email.trim();
+
+    // Validar email
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(email)) {
-      return res.status(400).json({ message: "Email inválido" });
-    }
-    const existUser = await User.findOne({ $or: [{ email }, { username }] });
-    if (existUser) {
-      return res
-        .status(400)
-        .json({ message: "El email o nombre ya estan en uso." });
+
+    if (!emailRegex.test(normalizedEmail)) {
+      return res.status(400).json({
+        message: "Email inválido",
+      });
     }
 
+    // Comprobar si ya existe un usuario
+    const existUser = await User.findOne({
+      $or: [{ email: normalizedEmail }, { username: normalizedUsername }],
+    });
+
+    if (existUser) {
+      return res.status(409).json({
+        message: "El email o nombre de usuario ya está en uso.",
+      });
+    }
+
+    // Hashear password
     const salt = await bcrypt.genSalt(10);
     const hashedPassword = await bcrypt.hash(password, salt);
+
+    // Crear usuario
     const newUser = new User({
-      username,
-      email,
+      username: normalizedUsername,
+      email: normalizedEmail,
       password: hashedPassword,
       role: "client",
     });
+
     const savedUser = await newUser.save();
 
     res.status(201).json({
@@ -40,8 +76,17 @@ const registerUser = async (req, res, next) => {
       role: savedUser.role,
     });
   } catch (error) {
+    if (error.code === 11000) {
+      return res.status(409).json({
+        message: "El email o nombre de usuario ya está en uso.",
+      });
+    }
+
     console.error("Error al crear usuario:", error.message);
-    res.status(500).json({ message: "Error al registrar el usuario" });
+
+    res.status(500).json({
+      message: "Error al registrar el usuario",
+    });
   }
 };
 
@@ -50,6 +95,7 @@ const loginUser = async (req, res, next) => {
     const user = await User.findOne({
       email: req.body.email,
       isDeleted: false,
+      isActive: true,
     }).select("+password");
 
     if (!user || !(await bcrypt.compare(req.body.password, user.password))) {
@@ -71,7 +117,6 @@ const loginUser = async (req, res, next) => {
       })
       .json({
         message: "Login Exitoso",
-        token,
         user: {
           id: user._id,
           username: user.username,
@@ -121,9 +166,41 @@ const updateUser = async (req, res) => {
     const allowedFields = ["username", "email", "password"];
     const updates = {};
 
-    for (let key of allowedFields) {
-      if (req.body[key]) {
+    for (const key of allowedFields) {
+      if (req.body[key] !== undefined) {
+        if (typeof req.body[key] !== "string" || req.body[key].trim() === "") {
+          return res.status(400).json({
+            message: `${key} no puede estar vacío`,
+          });
+        }
+
         updates[key] = req.body[key];
+      }
+    }
+
+    if (updates.username) {
+      updates.username = updates.username.trim();
+    }
+
+    if (updates.email) {
+      updates.email = updates.email.trim();
+
+      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+      if (!emailRegex.test(updates.email)) {
+        return res.status(400).json({
+          message: "Email inválido",
+        });
+      }
+    }
+
+    if (updates.email) {
+      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+      if (!emailRegex.test(updates.email)) {
+        return res.status(400).json({
+          message: "Email inválido",
+        });
       }
     }
 
@@ -144,8 +221,16 @@ const updateUser = async (req, res) => {
 
     res.json(updatedUser);
   } catch (error) {
+    if (error.code === 11000) {
+      return res.status(409).json({
+        message: "El email o nombre de usuario ya está en uso.",
+      });
+    }
+
     console.error(error);
-    res.status(500).json({ message: "Error al actualizar usuario" });
+    res.status(500).json({
+      message: "Error al actualizar usuario",
+    });
   }
 };
 

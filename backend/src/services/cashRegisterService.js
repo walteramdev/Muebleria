@@ -1,4 +1,3 @@
-const mongoose = require("mongoose");
 const CashRegister = require("../models/CashRegister");
 
 /**
@@ -45,13 +44,14 @@ const openCashRegister = async (openingAmount) => {
   // ---------------------------------
 
   const cashRegister = await CashRegister.create({
-    openingAmount: amount,
+    openingAmount: Number(amount.toFixed(2)),
     status: "open",
     movements: [],
   });
 
   return cashRegister;
 };
+
 /**
  * Obtiene la caja actualmente abierta.
  */
@@ -63,6 +63,9 @@ const getOpenCashRegister = async () => {
   return cashRegister;
 };
 
+/**
+ * Registra un gasto en la caja abierta.
+ */
 const addExpense = async ({ amount, method, reference = "" }) => {
   const expenseAmount = Number(amount);
 
@@ -71,7 +74,9 @@ const addExpense = async ({ amount, method, reference = "" }) => {
   // ---------------------------------
 
   if (!Number.isFinite(expenseAmount) || expenseAmount <= 0) {
-    const error = new Error("El monto del gasto debe ser un número mayor a 0.");
+    const error = new Error(
+      "El monto del gasto debe ser un número mayor a 0.",
+    );
 
     error.status = 400;
     throw error;
@@ -129,7 +134,6 @@ const addExpense = async ({ amount, method, reference = "" }) => {
  * closingAmount representa el dinero contado
  * físicamente al momento del cierre.
  */
-
 const closeCashRegister = async (closingAmount) => {
   // ---------------------------------
   // Validar monto de cierre
@@ -170,6 +174,7 @@ const closeCashRegister = async (closingAmount) => {
   for (const movement of cashRegister.movements) {
     const movementAmount = Number(movement.amount);
 
+    // Solo afecta al efectivo físico.
     if (movement.method !== "cash") {
       continue;
     }
@@ -189,13 +194,15 @@ const closeCashRegister = async (closingAmount) => {
   // Calcular diferencia
   // ---------------------------------
 
-  const difference = Number((amount - expectedAmount).toFixed(2));
+  const difference = Number(
+    (amount - expectedAmount).toFixed(2),
+  );
 
   // ---------------------------------
   // Actualizar caja
   // ---------------------------------
 
-  cashRegister.closingAmount = amount;
+  cashRegister.closingAmount = Number(amount.toFixed(2));
   cashRegister.status = "closed";
 
   await cashRegister.save();
@@ -206,6 +213,7 @@ const closeCashRegister = async (closingAmount) => {
     difference,
   };
 };
+
 module.exports = {
   openCashRegister,
   getOpenCashRegister,

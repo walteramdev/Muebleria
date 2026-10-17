@@ -14,20 +14,40 @@ const clientSchema = new mongoose.Schema(
       trim: true,
       required: true,
       unique: true,
+      minlength: [4, "El número de documento es demasiado corto"],
+      maxlength: [9, "El número de documento es demasiado largo"],
     },
     firstName: {
       type: String,
       trim: true,
       required: true,
+      minlength: [2, "El nombre es demasiado corto"],
+      maxlength: [50, "El nombre es demasiado largo"],
     },
     lastName: {
       type: String,
       trim: true,
       required: true,
+      minlength: [2, "El nombre es demasiado corto"],
+      maxlength: [50, "El nombre es demasiado largo"],
     },
-    phone: { type: String, trim: true, required: true }, //match: [/^\+?[0-9]{7,15}$/, "Teléfono inválido"]
-    address: { type: String, trim: true, required: true }, //se puede agregar street, city, state postalCode, country
-    notes: { type: String, trim: true },
+    phone: {
+      type: String,
+      trim: true,
+      required: true,
+      maxlength: [20, "El teléfono es demasiado largo"],
+    }, //match: [/^\+?[0-9]{7,15}$/, "Teléfono inválido"]
+    address: {
+      type: String,
+      trim: true,
+      required: true,
+      maxlength: [200, "La dirección es demasiado larga"],
+    }, //se puede agregar street, city, state postalCode, country
+    notes: {
+      type: String,
+      trim: true,
+      maxlength: [500, "Las notas no pueden superar los 500 caracteres"],
+    },
     status: {
       type: String,
       enum: ["active", "inactive", "blocked", "suspended"],
