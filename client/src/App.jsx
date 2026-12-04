@@ -243,13 +243,13 @@ function AppContent() {
     navigate(`/productos/${product._id}`);
   };
 
-  const onLoginSuccess = (tokenData) => {
-    login(tokenData);
+  const onLoginSuccess = (userData) => {
+    login(userData);
     navigate("/");
   };
 
-  const handleLogoutClick = () => {
-    logout();
+  const handleLogoutClick = async () => {
+    await logout();
     navigate("/iniciar-sesion");
   };
 

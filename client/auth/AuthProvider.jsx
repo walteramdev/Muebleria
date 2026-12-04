@@ -1,87 +1,84 @@
 import { useState, useEffect } from "react";
 import { AuthContext } from "./AuthContext";
+import { API_BASE_URL } from "../src/config";
 
 export const AuthProvider = ({ children }) => {
-  const [token, setToken] = useState(() => {
-    try {
-      return localStorage.getItem("authToken") || null;
-    } catch (error) {
-      console.error("Error al leer token de localStorage:", error);
-      return null;
-    }
-  });
+  const [user, setUser] = useState(null);
+  const [loading, setLoading] = useState(true);
 
-  const [user, setUser] = useState(() => {
-    try {
-      const savedUser = localStorage.getItem("authUser");
-      return savedUser ? JSON.parse(savedUser) : null;
-    } catch (error) {
-      console.error("Error al leer usuario de localStorage:", error);
-      return null;
-    }
-  });
-
-  const isAuthenticated = Boolean(token);
-
-  const decodeToken = (token) => {
-    try {
-      if (!token) {
-        throw new Error("No se recibió token");
-      }
-
-      const payload = JSON.parse(atob(token.split(".")[1]));
-      return {
-        id: payload.id,
-        username: payload.username,
-        email: payload.email,
-        role: payload.role,
-      };
-    } catch (error) {
-      console.error("Token inválido:", error);
-      return null;
-    }
-  };
+  const isAuthenticated = Boolean(user);
 
   useEffect(() => {
-    if (token) {
-      localStorage.setItem("authToken", token);
-    } else {
+    let isMounted = true;
+
+    try {
       localStorage.removeItem("authToken");
-    }
-  }, [token]);
-
-  useEffect(() => {
-    if (user) {
-      localStorage.setItem("authUser", JSON.stringify(user));
-    } else {
       localStorage.removeItem("authUser");
+    } catch {
+      // Ignorar errores de acceso a localStorage
     }
-  }, [user]);
 
-  const login = (tokenData) => {
-    setToken(tokenData);
-    const userData = decodeToken(tokenData);
-    setUser(userData);
+    const verifySession = async () => {
+      try {
+        const response = await fetch(`${API_BASE_URL}/users/check-session`, {
+          credentials: "include",
+        });
+
+        if (!isMounted) return;
+
+        if (response.ok) {
+          const data = await response.json();
+          setUser(data.user || null);
+        } else {
+          setUser(null);
+        }
+      } catch (error) {
+        if (!isMounted) return;
+        console.error("Error al verificar la sesión:", error);
+        setUser(null);
+      } finally {
+        if (isMounted) {
+          setLoading(false);
+        }
+      }
+    };
+
+    verifySession();
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  const login = (userData) => {
+    setUser(userData || null);
   };
 
-  const logout = () => {
-    setToken(null);
-    setUser(null);
-    localStorage.removeItem("authToken");
-    localStorage.removeItem("authUser");
-  };
-
-  const getAuthHeaders = () => {
-    return token ? { Authorization: `Bearer ${token}` } : {};
+  const logout = async () => {
+    try {
+      await fetch(`${API_BASE_URL}/users/logout`, {
+        method: "POST",
+        credentials: "include",
+      });
+    } catch (error) {
+      console.error("Error al cerrar sesión en el servidor:", error);
+    } finally {
+      setUser(null);
+      try {
+        localStorage.removeItem("authToken");
+        localStorage.removeItem("authUser");
+      } catch {
+        // Ignorar errores de acceso a localStorage
+      }
+    }
   };
 
   const value = {
-    token,
     user,
     isAuthenticated,
+    loading,
     login,
     logout,
-    getAuthHeaders,
   };
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

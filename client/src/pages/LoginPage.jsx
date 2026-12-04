@@ -27,7 +27,11 @@ function LoginPage({ onLoginSuccess }) {
 
       if (response.ok) {
         const data = await response.json();
-        onLoginSuccess(data.token);
+        if (!data.user) {
+          setError("No se recibieron los datos del usuario al iniciar sesión.");
+          return;
+        }
+        onLoginSuccess(data.user);
       } else {
         const errorData = await response.json();
         setError(errorData.message || "Credenciales incorrectas o error al iniciar sesión.");
