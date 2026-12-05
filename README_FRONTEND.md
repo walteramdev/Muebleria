@@ -1,207 +1,97 @@
-# Frontend Handoff
+# Frontend Handoff — Chenille (`Muebleria`)
 
-Este archivo resume el estado actual del frontend de `Muebleria` para que cualquier persona o Codex que abra el repo entienda rapido que ya esta hecho, como esta organizado y que falta conectar con backend.
+- **Última actualización:** 2026-12-04 (commit base `6d8a6ba`, rama `Changes`)
+- **Contexto completo del sistema (backend, API, modelos, variables):** [docs/AI_CONTEXT.md](./docs/AI_CONTEXT.md)
+- **Registro de auditoría y hallazgos detallados:** [docs/audit/AUDIT_LOG.md](./docs/audit/AUDIT_LOG.md)
 
-## Objetivo actual
+> Este archivo conserva el propósito original de handoff del frontend, actualizado al estado real verificado del código en `client/`.
 
-Se dejo armada una base funcional del frontend para una tienda de muebles, sin depender todavia del backend.
+---
 
-El flujo actual es:
+## Estado actual real del frontend `[VERIFICADO]`
 
-1. Home
-2. Catalogo
-3. Detalle de producto
-4. Carrito
+Lo que el frontend **sí tiene conectado al backend hoy**:
+- **Home (`/`):** consulta `GET /api/products` (`HomePage.jsx:86`) y `GET /api/categories` (`App.jsx:186`); usa `Lenis` para scroll suave en desktop y carruseles Bootstrap 5.3.3 por CDN (`FeaturedSection`, `CollectionsSection`).
+- **Catálogo (`/productos`):** consulta `GET /api/products` y `GET /api/categories` (`CatalogPage.jsx:291, 306`), pagina de a 6 piezas en cliente y ofrece modales CRUD de categorías para `role === "admin"`.
+- **Detalle de producto (`/productos/:id`):** consulta `GET /api/products/:id`, optimiza imágenes desde Cloudinary por `public_id`, permite consultas por WhatsApp, agregar al carrito (solo `role === "client"`) y editar/eliminar (`DELETE /api/products/:id`, solo `role === "admin"`).
+- **Alta y edición de productos (`/createProduct`, `/productos/editar/:id`):** `ProductForm.jsx` conectado a `POST/PUT /api/products` con carga drag-and-drop a Cloudinary.
+- **Autenticación (`/iniciar-sesion`):** `AuthProvider.jsx` alineado con cookies HTTP-only (`POST /api/users/login`, `GET /api/users/check-session`, `POST /api/users/logout` con `credentials: "include"`). No almacena JWT en `localStorage` desde `6d8a6ba`.
+- **Contacto (`/contacto`):** `ContactPage.jsx` conectado a `POST /api/contact/send` (`{ name, message }`) + enlace directo a WhatsApp.
+- **POS de ventas (`/ventas`):** `SalesPage.jsx` conectado a `GET /api/products`, `GET /api/employees`, `GET /api/clients` y `POST /api/sales` *(nota: URLs hardcodeadas a `http://localhost:5000` — `AUD-061`; link en `Header` actualmente comentado — `AUD-053`)*.
 
-Todavia no hay conexion real con base de datos ni checkout real.
+Lo que **sigue incompleto o en estado prototipo**:
+- **Carrito (`/carrito`):** persiste solo en `localStorage` (`CartProvider.jsx`), muestra texto placeholder `Lorem ipsum` (`CartPage.jsx:18-35`) y **no tiene checkout ni conexión a `/api/orders`** (`AUD-060`).
+- **Gestión de caja (`CashRegister`):** no existe ninguna pantalla para abrir/cerrar caja o cargar gastos, aunque `POST /api/sales` exige una caja abierta (`AUD-062`, `AUD-069`).
+- **Registro de clientes / perfiles / empleados / historial de pedidos y ventas:** sin pantallas implementadas (`26 / 42` endpoints del backend sin UI).
+- **Subcategorías y datos mock residuales:** `App.jsx` sigue importando `mockData.js` para inyectar `subcategories`/`shortDescription` sobre categorías de BD (y pasa `featuredProducts` como prop que los hijos ignoran — `AUD-048`, `AUD-055`). `CatalogSubCategoryFilters.jsx` está sin usar (`AUD-058`).
 
-## Estado actual
+---
 
-El frontend ya tiene:
+## Rutas reales del frontend (`client/src/App.jsx:285-363`) `[VERIFICADO]`
 
-- Home visual funcional
-- Catalogo de productos
-- Menu desplegable de categorias en `Productos`
-- Detalle individual de producto
-- Carrito visual con cantidades
-- Navegacion entre pantallas
-- Datos mockeados para seguir trabajando sin backend
+| Ruta | Componente | Protección en cliente |
+|---|---|---|
+| `/` | `HomePage` | Pública |
+| `/productos` (`?categoria=...`) | `CatalogRoute` → `CatalogPage` | Pública |
+| `/productos/:id` | `ProductDetailRoute` → `ProductDetailPage` | Pública |
+| `/nosotros` | `AboutPage` | Pública |
+| `/contacto` | `ContactPage` | Pública |
+| `/carrito` | `CartPage` | Pública *(icono visible solo para `client` en `Header`)* |
+| `/iniciar-sesion` | `LoginPage` | Redirige a `/` si `user` existe |
+| `/createProduct` | `ProductForm` | `ProtectedRoute` *(solo valida sesión, no rol — `AUD-050`)* |
+| `/productos/editar/:id` | `ProductForm` | `ProtectedRoute` *(solo valida sesión, no rol — `AUD-050`)* |
+| `/ventas` | `SalesPage` | `ProtectedRoute` *(solo valida sesión, no rol — `AUD-050`)* |
+| `*` | `HomePage` | Fallback sin página 404 |
 
-## Rutas del frontend
+---
 
-- `/` -> Home
-- `/productos` -> Catalogo completo
-- `/productos?categoria=Living` -> Catalogo filtrado por categoria
-- `/productos?categoria=Comedor` -> Catalogo filtrado por categoria
-- `/productos?categoria=Dormitorio` -> Catalogo filtrado por categoria
-- `/productos/:id` -> Detalle del producto
-- `/carrito` -> Carrito
+## Mapa real de archivos clave (`client/`) `[VERIFICADO]`
 
-## Archivos importantes
+- `client/index.html` — Monta `/src/main.jsx` y carga Bootstrap 5.3.3 (CSS/JS) vía CDN jsDelivr.
+- `client/src/main.jsx` — Envuelve `<App />` en `<BrowserRouter>` e importa CSS base.
+- `client/src/config.js` — Define `API_BASE_URL` (`VITE_API_URL` o `http://${window.location.hostname}:5000/api`).
+- `client/src/App.jsx` — Define `AuthProvider`, `CartProvider`, rutas, navegación y carga inicial de categorías.
+- `client/auth/AuthContext.js` y `client/auth/AuthProvider.jsx` — Contexto de sesión (ubicado fuera de `src/`).
+- `client/src/context/CartContext.js` y `client/src/context/CartProvider.jsx` — Estado del carrito con persistencia en `localStorage`.
+- `client/src/layouts/Header.jsx` y `client/src/layouts/Footer.jsx` — Navegación principal, dropdown de categorías y pie de página.
+- `client/src/pages/` — `HomePage.jsx`, `AboutPage.jsx`, `ContactPage.jsx`, `LoginPage.jsx`.
+- `client/src/components/home/` — `HeroSection.jsx`, `CollectionsSection.jsx`, `FeaturedSection.jsx`, `ManifestoSection.jsx`.
+- `client/src/features/products/components/` — `CatalogPage.jsx`, `ProductDetailPage.jsx`, `ProductForm.jsx`, `ProductGrid.jsx`, `ProductCard.jsx`, `CatalogCollectionHeader.jsx`, `CatalogPagination.jsx`, `CatalogSubCategoryFilters.jsx` *(sin uso)*.
+- `client/src/features/cart/` — `CartPage.jsx`, `CartItem.jsx`.
+- `client/src/features/sales/components/SalesPage.jsx` — Interfaz POS.
+- `client/src/features/users/admin/ProtectedRoute.jsx` — Guardia de ruta autenticada.
+- `client/src/services/` — `productService.js`, `categoryService.js`.
+- `client/src/utils/` — `formatters.js` (precios `ARS`), `mockData.js` (definiciones estáticas de categorías y datos mock heredados).
+- `client/src/styles/` — Hojas CSS globales por vista/componente (`App.css` en `src/` es residuo de Vite sin importar — `AUD-067`).
 
-- `client/src/main.jsx`
-  Arranca la app e importa estilos globales.
+---
 
-- `client/src/App.jsx`
-  Es el cerebro del frontend. Define:
-  - datos mockeados
-  - rutas
-  - carrito
-  - navegacion
-  - filtrado por categoria
+## Estructura real de producto (backend ↔ frontend) `[VERIFICADO]`
 
-- `client/src/components/Header.jsx`
-  Header con:
-  - logo
-  - links principales
-  - dropdown de `Productos`
-  - acceso al carrito
+A diferencia del mock inicial, los productos reales de `/api/products` siguen `backend/src/models/Product.js`:
+- Identificador: `_id`, `barcode` (único)
+- Básicos: `name`, `shortDescription`, `description`, `price` (Number), `stock` (Number), `brand`, `supplier`, `category` (String)
+- Especificaciones: `features` (objeto con hasta 20 claves opcionales; ver `ProductForm.jsx:8-29`)
+- Multimedia: `images: [{ url, public_id }]` (subidas a Cloudinary `dueakzjkm` / `muebleria_unsigned`)
+- Soft delete y timestamps: `isDeleted`, `deletedAt`, `createdAt`, `updatedAt`
 
-- `client/src/components/Footer.jsx`
-  Footer base con datos de contacto.
+---
 
-- `client/src/pages/HomePage.jsx`
-  Portada principal.
+## Decisiones históricas conservadas
 
-- `client/src/pages/CatalogPage.jsx`
-  Catalogo y botones de categoria.
+- Se removieron anteriormente archivos de prueba descartados (`PruebaPage.jsx`, `asdasdasdasd.jsx`); no deben reactivarse.
+- El formato de precio (`ARS`, sin decimales) se realiza en el frontend (`formatPrice`), manteniendo `price` numérico desde el backend.
+- Las categorías se sincronizan desde `/api/categories` (el seed del backend crea 5: `Outdoor`, `Living`, `Sofás`, `Comedor`, `Dormitorio`); al modificar categorías o la estructura de `Product`, mantener alineados `App.jsx`, `CatalogPage.jsx`, `ProductForm.jsx` y `backend/src/models/Product.js`.
 
-- `client/src/pages/ProductDetailPage.jsx`
-  Ficha individual del producto.
+---
 
-- `client/src/pages/CartPage.jsx`
-  Carrito visual con cambio de cantidades y resumen.
+## Comandos declarados (`client/package.json`) `[VERIFICADO]`
 
-- `client/src/index.css`
-  Estilos globales de home, catalogo, detalle y carrito.
-
-- `client/src/css/header.css`
-  Estilos del header, dropdown y popup del carrito.
-
-## Estructura de producto que hoy espera el front
-
-Esta es la forma de producto que hoy usa el frontend mockeado:
-
-```js
-{
-  id: "sillon-chenille-arena",
-  name: "Sillon Chenille Arena",
-  category: "Living",
-  price: 480000,
-  priceLabel: "$ 480.000",
-  description: "Sillon de tres cuerpos con tono calido y presencia protagonista.",
-  material: "Madera maciza y tapizado chenille",
-  size: "2,10 m x 0,90 m",
-  stock: "Disponible a pedido",
-  image: heroImage
-}
-```
-
-## Campos que el backend deberia contemplar
-
-Para conectar el frontend sin rehacer logica, conviene que el backend entregue algo equivalente a:
-
-- `id`
-- `name`
-- `category`
-- `price`
-- `description`
-- `material`
-- `size`
-- `stock`
-- `image`
-
-Notas:
-
-- `price` conviene que venga como numero.
-- `priceLabel` no hace falta que venga desde backend; si hace falta, se puede formatear en frontend.
-- `image` puede ser una URL real.
-
-## Categorias actuales
-
-Por ahora el frontend usa 3 categorias:
-
-- `Living`
-- `Comedor`
-- `Dormitorio`
-
-Estas categorias estan en:
-
-- dropdown del header
-- filtros del catalogo
-- datos mockeados
-
-Si cambian las categorias reales, hay que alinear frontend y backend.
-
-## Carrito actual
-
-El carrito hoy vive solo en frontend con `useState`.
-
-Hace esto:
-
-- agrega productos
-- suma cantidad si ya existe
-- permite bajar cantidad
-- elimina producto si la cantidad llega a 0
-- vacia el carrito
-- calcula total estimado
-
-No hace esto todavia:
-
-- persistencia
-- sesion de usuario
-- guardado en base de datos
-- orden de compra real
-- checkout
-
-## Cosas importantes que ya se limpiaron
-
-Se removio del flujo activo:
-
-- `PruebaPage.jsx`
-- `asdasdasdasd.jsx`
-
-Esos archivos eran pruebas o restos de otra base y no deben considerarse parte del flujo principal actual.
-
-## Decisiones de trabajo que ya se tomaron
-
-- Avanzar frontend sin esperar backend terminado.
-- Usar datos mockeados para poder diseñar y probar el recorrido.
-- Mantener una estructura de producto lo mas estable posible para facilitar la conexion posterior.
-- Construir primero el flujo base de tienda antes de login/admin.
-
-## Pendientes recomendados
-
-Orden sugerido de trabajo:
-
-1. Mejorar catalogo
-2. Revisar imagenes reales por categoria o producto
-3. Definir con backend la estructura final del producto
-4. Conectar `/productos` a API real
-5. Conectar detalle por id a API real
-6. Evaluar login/admin
-7. Definir si la compra final sera checkout, formulario o WhatsApp
-
-## Si otro Codex toma este proyecto
-
-Antes de tocar el frontend:
-
-1. Revisar `client/src/App.jsx`
-2. Revisar `README_FRONTEND.md`
-3. No reactivar archivos de prueba viejos
-4. Mantener consistencia con las categorias actuales o actualizar todo junto
-5. Si cambia la forma del producto, actualizar frontend completo de forma coherente
-
-## Comandos utiles
-
-Dentro de `client`:
-
+Dentro de `client/`:
 ```bash
-npm install
-npm run dev
-npm run lint
+npm run dev      # servidor de desarrollo Vite
+npm run build    # build de producción en client/dist/
+npm run lint     # eslint .
+npm run preview  # previsualización del build
 ```
-
-## Ultima observacion
-
-El frontend ya esta util como base visual y de navegacion. Lo que falta no es estructura, sino integracion real con backend y definicion compartida de datos.
+*(No hay script ni framework de tests configurado actualmente).*

@@ -1,0 +1,172 @@
+# Contexto Técnico — Proyecto Chenille (`Muebleria`)
+
+- **Última revisión:** 2026-12-04
+- **Rama y commit base verificados:** `Changes` · `6d8a6ba`
+- **Fuente de hallazgos y estado de auditoría:** [docs/audit/AUDIT_LOG.md](./audit/AUDIT_LOG.md)
+- **Detalle específico del frontend:** [README_FRONTEND.md](../README_FRONTEND.md)
+
+> Este documento describe el **estado real del código** (no el estado deseado). Cada afirmación técnica relevante lleva su etiqueta de certeza (`[VERIFICADO: ruta:línea]`, `[INFERIDO]` o `[PENDIENTE DE CONFIRMAR]`).
+
+---
+
+## 1. Visión general del proyecto
+
+**Chenille** es una aplicación MERN para una mueblería con dos canales planificados:
+
+1. **Tienda web (e-commerce):** Home inmersivo, catálogo público conectado a `/api/products` y `/api/categories`, ficha de detalle, consultas por WhatsApp/formulario de contacto, carrito local en estado prototipo (sin checkout conectado a `/api/orders`) y gestión de productos/categorías para `admin` `[VERIFICADO: client/src/App.jsx, client/src/features/products/components/CatalogPage.jsx, client/src/features/cart/CartPage.jsx]`.
+2. **Punto de venta presencial (POS):** Vista `/ventas` (`SalesPage.jsx`) conectada a `POST /api/sales` y backend transaccional con `Sale`, `CashRegister` e `inventoryService`. Actualmente **no existe UI en el frontend para abrir/cerrar caja** (`CashRegister`) ni enlace visible en el menú hacia `/ventas` `[VERIFICADO: client/src/features/sales/components/SalesPage.jsx, client/src/layouts/Header.jsx:240-248, backend/src/services/saleService.js:107-118]`.
+
+---
+
+## 2. Estructura real del repositorio
+
+No existe `package.json` en la raíz; `backend/` y `client/` se gestionan de forma independiente `[VERIFICADO]`.
+
+- `backend/` — API REST Express + Mongoose:
+  - Punto de entrada real: `backend/server.js` `[VERIFICADO: backend/package.json:8-9]` *(nota: `package.json:5` declara `"main": "index.js"`, archivo inexistente — `AUD-003`)*.
+  - Capas bajo `backend/src/`: `config/` (1), `models/` (8), `controllers/` (9), `routes/` (9), `services/` (5), `middleware/` (3) `[VERIFICADO]`.
+- `client/` — SPA React + Vite:
+  - Punto de entrada: `client/index.html:17` → `client/src/main.jsx` → `client/src/App.jsx` `[VERIFICADO]`.
+  - Autenticación cliente ubicada **fuera de `src/`**: `client/auth/AuthContext.js` y `client/auth/AuthProvider.jsx` `[VERIFICADO]`.
+  - Bajo `client/src/`: `components/home/`, `context/`, `features/` (`cart`, `products`, `sales`, `users/admin`), `layouts/`, `pages/`, `services/`, `styles/`, `utils/`.
+  - **10 directorios vacíos planificados (`.gitkeep`) sin implementar:** `assets`, `components/common`, `components/ui`, `features/auth/{components,hooks}`, `features/dashboard/components`, `features/inventory`, `features/stock`, `features/users/{clients,employee}` `[VERIFICADO: AUD-068]`.
+- `docs/` — Documentación de auditoría y contexto técnico (`docs/audit/AUDIT_LOG.md`, `docs/AI_CONTEXT.md`).
+
+---
+
+## 3. Stack y versiones (declarado vs. instalado)
+
+| Componente | Paquete | Declarado (`package.json`) | Instalado (`node_modules/*/package.json`) | Evidencia |
+|---|---|---|---|---|
+| Runtime | Node.js | sin `engines` declarado | `v24.21.0` (entorno local) | `[VERIFICADO: node --version]` |
+| Backend HTTP | `express` | `^5.2.1` | `5.2.1` | `[VERIFICADO: backend/package.json:19]` |
+| ODM | `mongoose` | `^9.3.3` | `9.10.1` | `[VERIFICADO: backend/package.json:21]` |
+| Auth / Crypto | `jsonwebtoken` / `bcrypt` | `^9.0.3` / `^6.0.0` | `9.0.3` / `6.0.0` | `[VERIFICADO: backend/package.json:15, 20]` |
+| Otros backend | `cookie-parser`, `cors`, `dotenv`, `nodemailer`, `nodemon` (dev) | `^1.4.7`, `^2.8.6`, `^17.4.0`, `^9.0.1`, `^3.1.14` | ver `backend/package-lock.json` | `[VERIFICADO: backend/package.json:16-25]` |
+| Frontend UI | `react` / `react-dom` | `^19.2.4` / `^19.2.4` | `19.2.4` / `19.2.4` | `[VERIFICADO: client/package.json:14-15]` |
+| Routing SPA | `react-router-dom` | `^7.13.2` | `7.18.4` | `[VERIFICADO: client/package.json:16]` |
+| Scroll suave | `lenis` | `^1.3.23` | ver `client/package-lock.json` | `[VERIFICADO: client/package.json:13]` |
+| Bundler / Lint | `vite`, `eslint` | `^8.0.10`, `^9.39.4` | `vite 8.3.5` | `[VERIFICADO: client/package.json:23, 27]` |
+| CDN externo | Bootstrap 5.3.3 (CSS + JS) | no en `package.json` | cargado desde `cdn.jsdelivr.net` | `[VERIFICADO: client/index.html:7-12, 18-22]` |
+
+---
+
+## 4. Servicios externos y variables de entorno
+
+### Servicios externos identificados
+
+1. **MongoDB Atlas (datos de desarrollo):** conexión vía `mongoose.connect(process.env.DB_URI)` `[VERIFICADO: backend/src/config/db.js:5]`; entorno Atlas confirmado por el usuario (requiere Replica Set para transacciones multi-documento usadas en `orderService` y `saleService`, lo cual Atlas soporta por defecto `[INFERIDO]`).
+2. **Gmail / SMTP (`nodemailer`):** usado en `POST /api/contact/send` con `service: "gmail"` `[VERIFICADO: backend/src/controllers/contactController.js:16-22]`.
+3. **Cloudinary:** integración directa desde el frontend con `cloud_name: dueakzjkm` y `upload_preset: muebleria_unsigned` hardcodeados para subir imágenes de productos/categorías y servir miniaturas optimizadas `[VERIFICADO: CatalogPage.jsx:85-95, ProductForm.jsx:81-93, ProductDetailPage.jsx:49-60]`.
+4. **CDN jsDelivr (Bootstrap 5.3.3):** estilos base y JS de carruseles (`data-bs-*` en `FeaturedSection` y `CollectionsSection`) `[VERIFICADO: client/index.html:7-22]`.
+5. **Recursos externos de imágenes:** Unsplash y Pexels para fondos/seed, más una URL externa de Canva en el hero (`HomePage.jsx:29`, `AUD-064`) `[VERIFICADO]`.
+
+### Variables de entorno (solo nombres y propósito — nunca valores)
+
+| Ubicación | Variable | Uso verificado en código |
+|---|---|---|
+| `backend/.env` (ignorado por Git) | `PORT` | Puerto HTTP de Express (default `5000`) `[VERIFICADO: backend/server.js:21]` |
+| `backend/.env` | `DB_URI` | URI de conexión a MongoDB `[VERIFICADO: backend/src/config/db.js:5]` |
+| `backend/.env` | `JWT_SECRET` | Secreto de firma/verificación de JWT `[VERIFICADO: UserController.js:107, authMiddleware.js:13]` |
+| `backend/.env` | `NODE_ENV` | Activa `secure: true` en cookie `authToken` cuando es `"production"` `[VERIFICADO: UserController.js:114, 149]` |
+| `backend/.env` | `EMAIL_USER` | Cuenta Gmail remitente y destinataria del formulario de contacto `[VERIFICADO: contactController.js:11, 19, 25-26]` |
+| `backend/.env` | `EMAIL_PASS` | Contraseña/App Password de Gmail para Nodemailer `[VERIFICADO: contactController.js:11, 20]` |
+| Frontend (Vite) | `VITE_API_URL` | Base URL de la API (fallback: `http://${window.location.hostname}:5000/api`) `[VERIFICADO: client/src/config.js:1]` |
+
+---
+
+## 5. Modelo de datos y relaciones (`backend/src/models/`)
+
+| Modelo | Campos clave | Relaciones | Soft Delete |
+|---|---|---|---|
+| `User` | `username` (unique), `email` (unique, sin `lowercase`), `password` (`select: false`), `role` (`client`/`employee`/`manager`/`admin`), `isActive` | Raíz 1:1 de `Client` y `Employee` | Sí (`isDeleted`, `deletedAt`) `[VERIFICADO: User.js:3-37]` |
+| `Client` | `user` (ref `User`, unique), `nationalId` (unique, 4–9), `firstName`, `lastName`, `phone`, `address`, `notes`, `status` (`active`/`inactive`/`blocked`/`suspended`) | `→ User`, `← Order`, `← Sale` | Sí `[VERIFICADO: Client.js:3-61]` |
+| `Employee` | `user` (ref `User`, unique), `nationalId` (unique), `firstName`, `lastName`, `phone`, `address`, `notes`, `maritalStatus`, `status` (`active`/`inactive`/`suspended`) | `→ User`, `← Sale` | Sí `[VERIFICADO: Employee.js:3-49]` |
+| `Category` | `name` (unique), `image` | **Sin referencia formal desde `Product`** (`AUD-021b`) | Sí `[VERIFICADO: Category.js:3-26]` |
+| `Product` | `barcode` (unique), `name`, `shortDescription`, `description`, `price`, `stock`, `brand`, `supplier`, `category` (`String` libre), `features` (20 claves opcionales, 2 con tilde), `images[]` (`{ url, public_id }`, mínimo 1) | `← Order.products[]`, `← Sale.products[]` | Sí `[VERIFICADO: Product.js:3-95]` |
+| `Order` | `orderNumber` (unique), `client` (ref `Client`), `sale` (ref `Sale`?), `products[]` (snapshot), `subtotal`, `totalDiscount`, `total`, `status` (`pending`/`confirmed`/`preparing`/`ready`/`cancelled`/`delivered`), `payment` (`method`, `status`, `amount`) | `→ Client`, `→ Sale`, `→ Product` | No `[VERIFICADO: Order.js:3-117]` |
+| `Sale` | `invoiceNumber` (unique), `client` (ref `Client`?), `employee` (ref `Employee`), `order` (ref `Order`?), `products[]` (snapshot), `total`, `payments[]` (`cash`/`card`/`transfer`), `status` (`completed`/`cancelled`) | `→ Client`, `→ Employee`, `→ Order`, `→ Product` | No `[VERIFICADO: Sale.js:3-114]` *(no define `subtotal` ni `totalDiscount` — `AUD-031`)* |
+| `CashRegister` | `date`, `openingAmount`, `closingAmount`, `status` (`open`/`closed`), `movements[]` (`type: sale|expense`, `amount`, `method`, `reference`, `createdAt`) | Independiente (vinculada por `reference: invoiceNumber`) | No `[VERIFICADO: CashRegister.js:3-63]` |
+
+**Seed automático al iniciar el backend:** `backend/server.js:40-85` inserta 5 categorías (`Outdoor`, `Living`, `Sofás`, `Comedor`, `Dormitorio`) si `Category.countDocuments() === 0` `[VERIFICADO]`.
+
+---
+
+## 6. Referencia de API y cobertura real en Frontend (42 endpoints)
+
+**Autenticación:** `protect` (`backend/src/middleware/authMiddleware.js:3-20`) verifica el JWT desde cookie `authToken` o header `Authorization: Bearer ...` sin consultar la BD (`AUD-007`). `authorizeRoles(...roles)` (`authorizeRoles.js:1-17`) valida `req.user.role`.
+**Formato de error:** inconsistente — el middleware central (`server.js:116`) responde `{ error: "..." }`, mientras `UserController`, `authMiddleware` y otros responden `{ message: "..." }` (`AUD-002`).
+
+| Recurso | Método y ruta | Protección | Consumido por Frontend | Notas clave |
+|---|---|---|---|---|
+| **Users** | `POST /api/users/register` | Pública | No | Fuerza `role: "client"` `[VERIFICADO: UserController.js:67]` |
+| | `POST /api/users/login` | Pública | Sí (`LoginPage.jsx`) | Emite cookie HTTP-only `authToken` + `{ message, user }` (sin `token`) `[VERIFICADO: UserController.js:110-126]` |
+| | `POST /api/users/logout` | `protect` | Sí (`AuthProvider.jsx`) | Limpia cookie (`AUD-012`: exige token válido) |
+| | `GET /api/users/check-session` | `protect` | Sí (`AuthProvider.jsx`) | Devuelve `{ user: req.user }` (sin `email`, `AUD-015`) |
+| | `GET /api/users/profile` | `protect` | No | Devuelve `req.user` |
+| | `PUT /api/users/:id` | `protect`, `manager`/`admin` | No | Lista blanca `username`, `email`, `password` (`AUD-010`, `AUD-013`) |
+| | `DELETE /api/users/:id` | `protect`, `manager`/`admin` | No | Soft delete (`AUD-010`) |
+| | `PATCH /api/users/:id/restore` | `protect`, `admin` | No | Restaura soft delete |
+| **Products** | `GET /api/products` | Pública | Sí (`HomePage`, `CatalogPage`, `SalesPage`) | Sin paginación (`AUD-021`) |
+| | `GET /api/products/:id` | Pública | Sí (`ProductDetailPage`, `ProductForm`) | Bug `AUD-018`: usa `findById({...})` e ignora `isDeleted: false` |
+| | `POST /api/products` | `protect`, `manager`/`admin` | Sí (`ProductForm.jsx`) | `req.body` sin whitelist (`AUD-020`) |
+| | `PUT /api/products/:id` | `protect`, `manager`/`admin` | Sí (`ProductForm.jsx`) | `req.body` sin whitelist, no filtra `isDeleted` (`AUD-020`) |
+| | `DELETE /api/products/:id` | `protect`, `manager`/`admin` | Sí (`ProductDetailPage.jsx`) | Soft delete |
+| **Categories** | `GET /api/categories` | Pública | Sí (`App`, `CatalogPage`, `ProductForm`) | Filtra `isDeleted: { $ne: true }` |
+| | `POST /api/categories` | `protect`, `manager`/`admin` | Sí (`CatalogPage.jsx`) | Reactiva si existía soft-deleted |
+| | `PUT /api/categories/:id` | `protect`, `manager`/`admin` | Sí (`CatalogPage.jsx`) | No actualiza `Product.category` (`AUD-021b`) |
+| | `DELETE /api/categories/:id` | `protect`, `manager`/`admin` | Sí (`CatalogPage.jsx`) | Soft delete |
+| **Clients** | `GET /api/clients` | `protect`, `employee`/`manager`/`admin` | Sí (`SalesPage.jsx`) | Populate `user` (`username`, `email`) |
+| | `GET /api/clients/:id` | `protect` | No | Solo `admin` o dueño (`AUD-022`: 403 a `manager`/`employee`) |
+| | `POST /api/clients` | `protect` | No | Vincula a `req.user.id` |
+| | `PUT /api/clients/:id/profile` | `protect` | No | Solo dueño; rechaza campos extra con 403 |
+| | `PUT /api/clients/:id/administrative` | `protect`, `manager`/`admin` | No | Whitelist incluye `nationalId`, `notes` |
+| | `DELETE /api/clients/:id` | `protect`, `manager`/`admin` | No | Soft delete |
+| | `PUT /api/clients/:id/{activate,deactivate,suspend}` | `protect`, `manager`/`admin` | No | 3 endpoints; falta `"blocked"` (`AUD-023`) |
+| **Employees** | `GET /`, `GET /:id`, `POST /`, `PUT /:id`, `DELETE /:id`, `PUT /:id/{activate,deactivate,suspend}` | **⚠️ NINGUNA (8 rutas públicas)** | Solo `GET /` (`SalesPage.jsx`) | **Riesgo crítico `AUD-025`** (`protect` comentado en `employeeRoutes.js:4`) |
+| **Orders** | `POST /api/orders` | `protect`, `client` | **No** | No descuenta stock; `AUD-035` acepta `client` y descuentos del body |
+| | `POST /api/orders/:orderId/confirm` | `protect`, `manager`/`admin` | **No** | Transacción: exige `payment.status === "paid"` (`AUD-034`: no existe endpoint para marcar `"paid"`), no toca caja (`AUD-033`) |
+| **Sales** | `POST /api/sales` | `protect`, `employee`/`manager`/`admin` | Sí (`SalesPage.jsx`) | Transacción: exige caja abierta, descuenta stock, crea `Sale`, registra movimientos brutos en caja (`AUD-037`, `AUD-038`); sin `GET` (`AUD-030`) |
+| **CashRegister** | `POST /api/cash-registers/open` | `protect`, `manager`/`admin` | **No** | 409 si ya hay una caja abierta |
+| | `GET /api/cash-registers/open` | `protect`, `employee`/`manager`/`admin` | **No** | Devuelve caja abierta o `null` |
+| | `POST /api/cash-registers/expense` | `protect`, `manager`/`admin` | **No** | Registra movimiento `type: "expense"` |
+| | `POST /api/cash-registers/close` | `protect`, `manager`/`admin` | **No** | Calcula `expectedAmount` (solo `cash`) y `difference` |
+| **Contact** | `POST /api/contact/send` | Pública | Sí (`ContactPage.jsx`) | Recibe `{ name, message }` y envía email vía Gmail (`AUD-029`, `AUD-065`) |
+
+---
+
+## 7. Reglas de negocio observables y aspectos pendientes de decisión
+
+### Implementadas y verificadas en código
+- **Borrado lógico:** `User`, `Product`, `Category`, `Client` y `Employee` usan `isDeleted` + `deletedAt` `[VERIFICADO]`.
+- **Snapshot inmutable en ventas/pedidos:** `Order.products[]` y `Sale.products[]` guardan copia de `name`, `brand`, `price`, `discount`, `discountType`, `subtotal` al momento de la operación (`inventoryService.processProducts`) `[VERIFICADO: inventoryService.js:178-187]`.
+- **Descuento de stock atómico:** `inventoryService.decreaseStock` exige `session` transaccional y condición `stock: { $gte: quantity }` (`409` en caso de conflicto) `[VERIFICADO: inventoryService.js:211-268]`.
+- **Caja única abierta y requisito para POS:** `saleService.createSale` falla con `400` si no hay una `CashRegister` con `status: "open"` `[VERIFICADO: saleService.js:107-118]`.
+
+### Aspectos financieros / de negocio `[PENDIENTE DE CONFIRMAR]` (definidos para resolver más adelante)
+- Regla de cálculo de vuelto en pagos combinados y sobrepagos (`AUD-037`).
+- Registro neto vs. bruto en `CashRegister.movements` cuando hay vuelto, y si `confirmOrder` debe imputar a caja (`AUD-033`, `AUD-038`).
+- Mecanismo de aprobación de pagos para `Order` (`payment.status = "paid"`, `AUD-034`) y política de descuentos en pedidos web (`AUD-035`).
+- Jerarquía de permisos (`manager` sobre `admin` en `AUD-010`; `employee`/`manager` en `GET /api/clients/:id` en `AUD-022`; permisos sobre `/api/employees` en `AUD-025`).
+- Topología de despliegue (mismo dominio vs. dominios separados para CORS `AUD-001` y cookie `sameSite: "strict"` `AUD-016`).
+
+---
+
+## 8. Comandos verificados y estado de pruebas
+
+### Scripts declarados en manifiestos `[VERIFICADO]`
+
+| Directorio | Comando | Definición en `package.json` | Estado de verificación |
+|---|---|---|---|
+| `backend/` | `npm run dev` | `nodemon server.js` | Declarado (`backend/package.json:8`); no ejecutado por el agente |
+| `backend/` | `npm start` | `node server.js` | Declarado (`backend/package.json:9`); no ejecutado por el agente |
+| `backend/` | `npm test` | `echo "Error: no test specified" && exit 1` | Placeholder sin pruebas (`backend/package.json:7`) |
+| `client/` | `npm run dev` | `vite` | Declarado (`client/package.json:7`); no ejecutado por el agente |
+| `client/` | `npm run build` | `vite build` | Declarado (`client/package.json:8`); no ejecutado por el agente |
+| `client/` | `npm run lint` | `eslint .` | Declarado (`client/package.json:9`); se ejecutó `npx eslint` sobre los 4 archivos de auth modificados en `6d8a6ba` (0 errores, 0 warnings) |
+| `client/` | `npm run preview` | `vite preview` | Declarado (`client/package.json:10`); no ejecutado por el agente |
+
+### Estado de pruebas automatizadas `[VERIFICADO]`
+- **Cobertura automatizada: 0%.** No existen archivos `*.test.*` / `*.spec.*` ni frameworks de testing (`jest`, `vitest`, `mocha`, `cypress`, `playwright`) configurados en `backend/` ni en `client/`.
+- **Única validación en ejecución realizada en este ciclo:** prueba manual del flujo de Login (`6d8a6ba`) por el usuario con cuenta `admin` + `npx eslint` sobre los 4 archivos modificados del frontend.
+- **Áreas críticas sin cobertura de pruebas:** autenticación/RBAC, transacciones de `saleService` y `orderService`, arqueo de `cashRegisterService`, manejo de stock concurrente en `inventoryService`, CRUD de productos/categorías y portabilidad en Linux (`AUD-006`, `AUD-019`).
