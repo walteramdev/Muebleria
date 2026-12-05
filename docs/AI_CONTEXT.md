@@ -68,7 +68,8 @@ No existe `package.json` en la raíz; `backend/` y `client/` se gestionan de for
 | `backend/.env` (ignorado por Git) | `PORT` | Puerto HTTP de Express (default `5000`) `[VERIFICADO: backend/server.js:21]` |
 | `backend/.env` | `DB_URI` | URI de conexión a MongoDB `[VERIFICADO: backend/src/config/db.js:5]` |
 | `backend/.env` | `JWT_SECRET` | Secreto de firma/verificación de JWT `[VERIFICADO: UserController.js:107, authMiddleware.js:13]` |
-| `backend/.env` | `NODE_ENV` | Activa `secure: true` en cookie `authToken` cuando es `"production"` `[VERIFICADO: UserController.js:114, 149]` |
+| `backend/.env` | `NODE_ENV` | Activa `secure: true` en cookie `authToken` y modo estricto de CORS cuando es `"production"` `[VERIFICADO: UserController.js:114, 149, backend/server.js:76]` |
+| `backend/.env` | `CORS_ORIGINS` | Lista opcional de orígenes CORS permitidos separados por coma (obligatoria en producción; en desarrollo sin definir permite `localhost` y LAN privada) `[VERIFICADO: backend/server.js:27-88]` |
 | `backend/.env` | `EMAIL_USER` | Cuenta Gmail remitente y destinataria del formulario de contacto `[VERIFICADO: contactController.js:11, 19, 25-26]` |
 | `backend/.env` | `EMAIL_PASS` | Contraseña/App Password de Gmail para Nodemailer `[VERIFICADO: contactController.js:11, 20]` |
 | Frontend (Vite) | `VITE_API_URL` | Base URL de la API (fallback: `http://${window.location.hostname}:5000/api`) `[VERIFICADO: client/src/config.js:1]` |
@@ -109,8 +110,8 @@ No existe `package.json` en la raíz; `backend/` y `client/` se gestionan de for
 | | `PATCH /api/users/:id/restore` | `protect`, `admin` | No | Restaura soft delete |
 | **Products** | `GET /api/products` | Pública | Sí (`HomePage`, `CatalogPage`, `SalesPage`) | Sin paginación (`AUD-021`) |
 | | `GET /api/products/:id` | Pública | Sí (`ProductDetailPage`, `ProductForm`) | Bug `AUD-018`: usa `findById({...})` e ignora `isDeleted: false` |
-| | `POST /api/products` | `protect`, `manager`/`admin` | Sí (`ProductForm.jsx`) | `req.body` sin whitelist (`AUD-020`) |
-| | `PUT /api/products/:id` | `protect`, `manager`/`admin` | Sí (`ProductForm.jsx`) | `req.body` sin whitelist, no filtra `isDeleted` (`AUD-020`) |
+| | `POST /api/products` | `protect`, `manager`/`admin` | Sí (`ProductForm.jsx`) | Whitelist de campos del schema (`AUD-020` resuelto) |
+| | `PUT /api/products/:id` | `protect`, `manager`/`admin` | Sí (`ProductForm.jsx`) | Whitelist de campos, filtra `isDeleted: false` (`AUD-020` resuelto) |
 | | `DELETE /api/products/:id` | `protect`, `manager`/`admin` | Sí (`ProductDetailPage.jsx`) | Soft delete |
 | **Categories** | `GET /api/categories` | Pública | Sí (`App`, `CatalogPage`, `ProductForm`) | Filtra `isDeleted: { $ne: true }` |
 | | `POST /api/categories` | `protect`, `manager`/`admin` | Sí (`CatalogPage.jsx`) | Reactiva si existía soft-deleted |
@@ -123,9 +124,10 @@ No existe `package.json` en la raíz; `backend/` y `client/` se gestionan de for
 | | `PUT /api/clients/:id/administrative` | `protect`, `manager`/`admin` | No | Whitelist incluye `nationalId`, `notes` |
 | | `DELETE /api/clients/:id` | `protect`, `manager`/`admin` | No | Soft delete |
 | | `PUT /api/clients/:id/{activate,deactivate,suspend}` | `protect`, `manager`/`admin` | No | 3 endpoints; falta `"blocked"` (`AUD-023`) |
-| **Employees** | `GET /`, `GET /:id`, `POST /`, `PUT /:id`, `DELETE /:id`, `PUT /:id/{activate,deactivate,suspend}` | **⚠️ NINGUNA (8 rutas públicas)** | Solo `GET /` (`SalesPage.jsx`) | **Riesgo crítico `AUD-025`** (`protect` comentado en `employeeRoutes.js:4`) |
-| **Orders** | `POST /api/orders` | `protect`, `client` | **No** | No descuenta stock; `AUD-035` acepta `client` y descuentos del body |
-| | `POST /api/orders/:orderId/confirm` | `protect`, `manager`/`admin` | **No** | Transacción: exige `payment.status === "paid"` (`AUD-034`: no existe endpoint para marcar `"paid"`), no toca caja (`AUD-033`) |
+| **Employees** | `GET /` | `protect`, `employee`/`manager`/`admin` | Sí (`SalesPage.jsx`) | Protegida en Bloque P0 (`AUD-025` resuelto) |
+| | `GET /:id`, `POST /`, `PUT /:id`, `DELETE /:id`, `PUT /:id/{activate,deactivate,suspend}` | `protect`, `manager`/`admin` | No | Protegidas en Bloque P0 (`AUD-025` resuelto) |
+| **Orders** | `POST /api/orders` | `protect`, `client` | **No** | No descuenta stock; deriva `client` desde `req.user.id` (activo) y bloquea descuentos del body (`AUD-035` resuelto) |
+| | `POST /api/orders/:orderId/confirm` | `protect`, `manager`/`admin` | **No** | Transacción: verifica `Employee` activo (`AUD-035` resuelto), exige `payment.status === "paid"` (`AUD-034`), no toca caja (`AUD-033`) |
 | **Sales** | `POST /api/sales` | `protect`, `employee`/`manager`/`admin` | Sí (`SalesPage.jsx`) | Transacción: exige caja abierta, descuenta stock, crea `Sale`, registra movimientos brutos en caja (`AUD-037`, `AUD-038`); sin `GET` (`AUD-030`) |
 | **CashRegister** | `POST /api/cash-registers/open` | `protect`, `manager`/`admin` | **No** | 409 si ya hay una caja abierta |
 | | `GET /api/cash-registers/open` | `protect`, `employee`/`manager`/`admin` | **No** | Devuelve caja abierta o `null` |
@@ -146,9 +148,9 @@ No existe `package.json` en la raíz; `backend/` y `client/` se gestionan de for
 ### Aspectos financieros / de negocio `[PENDIENTE DE CONFIRMAR]` (definidos para resolver más adelante)
 - Regla de cálculo de vuelto en pagos combinados y sobrepagos (`AUD-037`).
 - Registro neto vs. bruto en `CashRegister.movements` cuando hay vuelto, y si `confirmOrder` debe imputar a caja (`AUD-033`, `AUD-038`).
-- Mecanismo de aprobación de pagos para `Order` (`payment.status = "paid"`, `AUD-034`) y política de descuentos en pedidos web (`AUD-035`).
-- Jerarquía de permisos (`manager` sobre `admin` en `AUD-010`; `employee`/`manager` en `GET /api/clients/:id` en `AUD-022`; permisos sobre `/api/employees` en `AUD-025`).
-- Topología de despliegue (mismo dominio vs. dominios separados para CORS `AUD-001` y cookie `sameSite: "strict"` `AUD-016`).
+- Mecanismo de aprobación de pagos para `Order` (`payment.status = "paid"`, `AUD-034`).
+- Jerarquía de permisos (`manager` sobre `admin` en `AUD-010`; `employee`/`manager` en `GET /api/clients/:id` en `AUD-022`).
+- Topología de despliegue (mismo dominio vs. dominios separados para cookie `sameSite: "strict"` `AUD-016` y lista final de `CORS_ORIGINS`).
 
 ---
 
@@ -162,7 +164,7 @@ No existe `package.json` en la raíz; `backend/` y `client/` se gestionan de for
 | `backend/` | `npm start` | `node server.js` | Declarado (`backend/package.json:9`); no ejecutado por el agente |
 | `backend/` | `npm test` | `echo "Error: no test specified" && exit 1` | Placeholder sin pruebas (`backend/package.json:7`) |
 | `client/` | `npm run dev` | `vite` | Declarado (`client/package.json:7`); no ejecutado por el agente |
-| `client/` | `npm run build` | `vite build` | Declarado (`client/package.json:8`); no ejecutado por el agente |
+| `client/` | `npm run build` | `vite build` | Verificado en Bloque P0 tras corregir `AUD-070` (`exit 0`, `built in 184ms`) |
 | `client/` | `npm run lint` | `eslint .` | Declarado (`client/package.json:9`); se ejecutó `npx eslint` sobre los 4 archivos de auth modificados en `6d8a6ba` (0 errores, 0 warnings) |
 | `client/` | `npm run preview` | `vite preview` | Declarado (`client/package.json:10`); no ejecutado por el agente |
 

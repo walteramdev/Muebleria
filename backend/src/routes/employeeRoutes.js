@@ -1,17 +1,58 @@
 const express = require("express");
 const employeeRouter = express.Router();
 const employeeController = require("../controllers/EmployeeController");
-// const {protect} = require("../middleware/authMiddleware");
+const { protect } = require("../middleware/authMiddleware");
+const authorizeRoles = require("../middleware/authorizeRoles");
 
-employeeRouter.get("/", employeeController.getEmployees);
-employeeRouter.get("/:id", employeeController.getEmployeeById);
+employeeRouter.get(
+  "/",
+  protect,
+  authorizeRoles("employee", "manager", "admin"),
+  employeeController.getEmployees,
+);
+employeeRouter.get(
+  "/:id",
+  protect,
+  authorizeRoles("manager", "admin"),
+  employeeController.getEmployeeById,
+);
 
-employeeRouter.post("/", employeeController.createEmployee);
-employeeRouter.put("/:id", employeeController.updateEmployee);
-employeeRouter.delete("/:id", employeeController.deleteEmployee);
+employeeRouter.post(
+  "/",
+  protect,
+  authorizeRoles("manager", "admin"),
+  employeeController.createEmployee,
+);
+employeeRouter.put(
+  "/:id",
+  protect,
+  authorizeRoles("manager", "admin"),
+  employeeController.updateEmployee,
+);
+employeeRouter.delete(
+  "/:id",
+  protect,
+  authorizeRoles("manager", "admin"),
+  employeeController.deleteEmployee,
+);
 
-employeeRouter.put("/:id/activate", employeeController.activateEmployee);
-employeeRouter.put("/:id/deactivate", employeeController.deactivateEmployee);
-employeeRouter.put("/:id/suspend", employeeController.suspendEmployee);
+employeeRouter.put(
+  "/:id/activate",
+  protect,
+  authorizeRoles("manager", "admin"),
+  employeeController.activateEmployee,
+);
+employeeRouter.put(
+  "/:id/deactivate",
+  protect,
+  authorizeRoles("manager", "admin"),
+  employeeController.deactivateEmployee,
+);
+employeeRouter.put(
+  "/:id/suspend",
+  protect,
+  authorizeRoles("manager", "admin"),
+  employeeController.suspendEmployee,
+);
 
 module.exports = employeeRouter;

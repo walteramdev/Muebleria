@@ -24,11 +24,66 @@ const app = express();
 
 app.use(cookieParser());
 
+const allowedCorsOrigins = (process.env.CORS_ORIGINS || "")
+  .split(",")
+  .map((origin) => origin.trim().replace(/\/+$/, ""))
+  .filter(Boolean);
+
+const isDevelopmentLocalOrigin = (origin) => {
+  try {
+    const { protocol, hostname } = new URL(origin);
+    if (protocol !== "http:" && protocol !== "https:") {
+      return false;
+    }
+
+    if (
+      hostname === "localhost" ||
+      hostname === "127.0.0.1" ||
+      hostname === "[::1]" ||
+      hostname === "::1"
+    ) {
+      return true;
+    }
+
+    return (
+      /^192\.168\.\d{1,3}\.\d{1,3}$/.test(hostname) ||
+      /^10\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(hostname) ||
+      /^172\.(1[6-9]|2\d|3[0-1])\.\d{1,3}\.\d{1,3}$/.test(hostname)
+    );
+  } catch {
+    return false;
+  }
+};
+
 app.use(
   cors({
     origin: (origin, callback) => {
-      // Permitir cualquier origen dinámicamente en desarrollo para móviles
-      callback(null, true);
+      // Permitir peticiones sin cabecera Origin (same-origin, Postman, curl)
+      if (!origin) {
+        return callback(null, true);
+      }
+
+      const normalizedOrigin = origin.replace(/\/+$/, "");
+
+      if (allowedCorsOrigins.length > 0) {
+        if (allowedCorsOrigins.includes(normalizedOrigin)) {
+          return callback(null, true);
+        }
+        const error = new Error("Origen no permitido por CORS.");
+        error.status = 403;
+        return callback(error);
+      }
+
+      if (
+        process.env.NODE_ENV !== "production" &&
+        isDevelopmentLocalOrigin(normalizedOrigin)
+      ) {
+        return callback(null, true);
+      }
+
+      const error = new Error("Origen no permitido por CORS.");
+      error.status = 403;
+      return callback(error);
     },
     credentials: true,
   }),

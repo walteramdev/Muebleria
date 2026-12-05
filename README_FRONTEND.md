@@ -38,9 +38,9 @@ Lo que **sigue incompleto o en estado prototipo**:
 | `/contacto` | `ContactPage` | Pública |
 | `/carrito` | `CartPage` | Pública *(icono visible solo para `client` en `Header`)* |
 | `/iniciar-sesion` | `LoginPage` | Redirige a `/` si `user` existe |
-| `/createProduct` | `ProductForm` | `ProtectedRoute` *(solo valida sesión, no rol — `AUD-050`)* |
-| `/productos/editar/:id` | `ProductForm` | `ProtectedRoute` *(solo valida sesión, no rol — `AUD-050`)* |
-| `/ventas` | `SalesPage` | `ProtectedRoute` *(solo valida sesión, no rol — `AUD-050`)* |
+| `/createProduct` | `ProductForm` | `ProtectedRoute` (`manager`, `admin`) |
+| `/productos/editar/:id` | `ProductForm` | `ProtectedRoute` (`manager`, `admin`) |
+| `/ventas` | `SalesPage` | `ProtectedRoute` (`employee`, `manager`, `admin`) |
 | `*` | `HomePage` | Fallback sin página 404 |
 
 ---

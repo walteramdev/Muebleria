@@ -1,5 +1,7 @@
 const mongoose = require("mongoose");
 const Order = require("../models/Order");
+const Client = require("../models/Client");
+const Employee = require("../models/Employee");
 // console.log("Order paths:", Object.keys(Order.schema.paths));
 // console.log(JSON.stringify(Order.schema.obj, null, 2));
 // console.log("ORDER SCHEMA:");
@@ -32,14 +34,28 @@ const generateInvoiceNumber = () => {
  * El stock se descuenta al confirmar el pedido,
  * después de que el pago haya sido aprobado.
  */
-const createOrder = async ({ client, products, paymentMethod }) => {
+const createOrder = async ({ userId, products, paymentMethod }) => {
   // ---------------------------------
-  // Validar cliente
+  // Validar y resolver cliente desde el usuario autenticado
   // ---------------------------------
 
-  if (!client || !mongoose.Types.ObjectId.isValid(client)) {
-    const error = new Error("Cliente inválido.");
-    error.status = 400;
+  if (!userId || !mongoose.Types.ObjectId.isValid(userId)) {
+    const error = new Error("Usuario autenticado inválido.");
+    error.status = 401;
+    throw error;
+  }
+
+  const clientDoc = await Client.findOne({
+    user: userId,
+    isDeleted: false,
+    status: "active",
+  });
+
+  if (!clientDoc) {
+    const error = new Error(
+      "No se encontró un perfil de cliente activo para este usuario.",
+    );
+    error.status = 403;
     throw error;
   }
 
@@ -53,6 +69,22 @@ const createOrder = async ({ client, products, paymentMethod }) => {
     error.status = 400;
     throw error;
   }
+
+  // Bloquear auto-descuentos enviados desde el cliente web
+  const sanitizedProducts = products.map((item) => {
+    if (!item || typeof item !== "object") {
+      const error = new Error("Formato de producto inválido.");
+      error.status = 400;
+      throw error;
+    }
+
+    return {
+      product: item.product,
+      quantity: item.quantity,
+      discount: 0,
+      discountType: "fixed",
+    };
+  });
 
   // ---------------------------------
   // Validar método de pago
@@ -76,7 +108,7 @@ const createOrder = async ({ client, products, paymentMethod }) => {
     totalDiscount,
     total,
   } = await processProducts({
-    products,
+    products: sanitizedProducts,
   });
 
   // ---------------------------------
@@ -99,7 +131,7 @@ const createOrder = async ({ client, products, paymentMethod }) => {
   // console.log("Processed products:", processedProducts);
   const order = await Order.create({
     orderNumber,
-    client,
+    client: clientDoc._id,
     products: processedProducts,
     subtotal,
     totalDiscount,
@@ -141,6 +173,22 @@ const confirmOrder = async (orderId, employeeId) => {
 
   try {
     session.startTransaction();
+
+    // ---------------------------------
+    // Verificar empleado activo
+    // ---------------------------------
+
+    const employee = await Employee.findOne({
+      _id: employeeId,
+      isDeleted: false,
+      status: "active",
+    }).session(session);
+
+    if (!employee) {
+      const error = new Error("Empleado no encontrado o inactivo.");
+      error.status = 404;
+      throw error;
+    }
 
     // ---------------------------------
     // Obtener Order

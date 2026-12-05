@@ -5,10 +5,10 @@ const { createOrder, confirmOrder } = require("../services/orderService");
  */
 const createOrderController = async (req, res, next) => {
   try {
-    const { client, products, paymentMethod } = req.body;
+    const { products, paymentMethod } = req.body || {};
 
     const order = await createOrder({
-      client,
+      userId: req.user?.id,
       products,
       paymentMethod,
     });
@@ -29,7 +29,7 @@ const createOrderController = async (req, res, next) => {
 const confirmOrderController = async (req, res, next) => {
   try {
     const { orderId } = req.params;
-    const { employeeId } = req.body;
+    const { employeeId } = req.body || {};
 
     const { order, sale } = await confirmOrder(orderId, employeeId);
 

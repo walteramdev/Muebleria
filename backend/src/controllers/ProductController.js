@@ -1,12 +1,46 @@
 const Product = require("../models/Product");
 
+const ALLOWED_PRODUCT_FIELDS = [
+  "barcode",
+  "name",
+  "shortDescription",
+  "description",
+  "price",
+  "stock",
+  "brand",
+  "supplier",
+  "category",
+  "features",
+  "images",
+];
+
+const pickProductFields = (body) => {
+  const data = {};
+  if (!body || typeof body !== "object") {
+    return data;
+  }
+
+  for (const field of ALLOWED_PRODUCT_FIELDS) {
+    if (
+      Object.prototype.hasOwnProperty.call(body, field) &&
+      body[field] !== undefined
+    ) {
+      data[field] = body[field];
+    }
+  }
+
+  return data;
+};
+
 const createProduct = async (req, res, next) => {
   try {
+    const productData = pickProductFields(req.body);
+
     // Log de datos recibidos
-    console.log("📨 Datos recibidos:", JSON.stringify(req.body, null, 2));
+    console.log("📨 Datos recibidos:", JSON.stringify(productData, null, 2));
 
     // Validar que hay imágenes
-    if (!req.body.images || !Array.isArray(req.body.images)) {
+    if (!productData.images || !Array.isArray(productData.images)) {
       console.warn("⚠️ No hay imágenes o no es array");
       return res.status(400).json({
         message: "Debe haber al menos una imagen.",
@@ -14,7 +48,7 @@ const createProduct = async (req, res, next) => {
       });
     }
 
-    if (req.body.images.length === 0) {
+    if (productData.images.length === 0) {
       console.warn("⚠️ Array de imágenes vacío");
       return res.status(400).json({
         message: "Debe haber al menos una imagen.",
@@ -23,7 +57,7 @@ const createProduct = async (req, res, next) => {
     }
 
     // Validar estructura de imágenes
-    const invalidImages = req.body.images.filter(
+    const invalidImages = productData.images.filter(
       (img, idx) =>
         !(
           (typeof img === "object" && img.url && img.public_id) ||
@@ -36,12 +70,12 @@ const createProduct = async (req, res, next) => {
       return res.status(400).json({
         message: "Las imágenes deben tener formato válido (url y public_id).",
         details: "Cada imagen debe tener: url (string) y public_id (string)",
-        received: req.body.images,
+        received: productData.images,
       });
     }
 
     console.log("✅ Validación de imágenes OK");
-    const product = await Product.create(req.body);
+    const product = await Product.create(productData);
 
     console.log("✅ Producto creado:", product._id);
     res.status(201).json({
@@ -76,12 +110,18 @@ const createProduct = async (req, res, next) => {
 const updateProduct = async (req, res, next) => {
   try {
     const idProduct = req.params.id;
-    const updateDate = req.body;
+    const updateData = pickProductFields(req.body);
 
-    const updatedProduct = await Product.findByIdAndUpdate(
-      idProduct,
-      updateDate,
-      { new: true, runValidators: true },
+    if (Object.keys(updateData).length === 0) {
+      return res.status(400).json({
+        message: "No se proporcionaron campos válidos para actualizar.",
+      });
+    }
+
+    const updatedProduct = await Product.findOneAndUpdate(
+      { _id: idProduct, isDeleted: false },
+      updateData,
+      { returnDocument: "after", runValidators: true },
     );
 
     if (!updatedProduct) {
@@ -100,8 +140,19 @@ const updateProduct = async (req, res, next) => {
         .status(400)
         .json({ message: "El codigo de barra ya esta en uso" });
     }
+    if (error.name === "ValidationError") {
+      const messages = Object.entries(error.errors).map(
+        ([field, err]) => `${field}: ${err.message}`,
+      );
+      return res.status(400).json({
+        message: "Error de validación",
+        details: messages,
+      });
+    }
+    if (error.name === "CastError") {
+      error.status = 400;
+    }
     console.error("Error al actualizar el producto", error.message);
-    // error.status = 404;
     next(error);
   }
 };
@@ -112,7 +163,7 @@ const deleteProduct = async (req, res, next) => {
     const deletedProduct = await Product.findOneAndUpdate(
       { _id: idProduct, isDeleted: false },
       { isDeleted: true, deletedAt: new Date() },
-      { new: true },
+      { returnDocument: "after" },
     );
     if (!deletedProduct) {
       const error = new Error("Producto no encontrado o ya eliminado.");

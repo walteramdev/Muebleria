@@ -303,7 +303,7 @@ function AppContent() {
         <Route
           path="/createProduct"
           element={
-            <ProtectedRoute>
+            <ProtectedRoute allowedRoles={["manager", "admin"]}>
               <ProductForm />
             </ProtectedRoute>
           }
@@ -311,7 +311,7 @@ function AppContent() {
         <Route
           path="/productos/editar/:id"
           element={
-            <ProtectedRoute>
+            <ProtectedRoute allowedRoles={["manager", "admin"]}>
               <ProductForm />
             </ProtectedRoute>
           }
@@ -330,7 +330,7 @@ function AppContent() {
         <Route
           path="/ventas"
           element={
-            <ProtectedRoute>
+            <ProtectedRoute allowedRoles={["employee", "manager", "admin"]}>
               <SalesPage />
             </ProtectedRoute>
           }

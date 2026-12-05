@@ -1,6 +1,6 @@
 const express = require("express");
 const productRouter = express.Router();
-const productController = require("../controllers/productController");
+const productController = require("../controllers/ProductController");
 
 const { protect } = require("../middleware/authMiddleware");
 const authorizeRoles = require("../middleware/authorizeRoles");
