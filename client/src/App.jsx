@@ -1,4 +1,4 @@
-import { React, useMemo, useContext, useEffect, useState } from "react";
+import { React, useMemo, useContext, useEffect, useState, useCallback } from "react";
 import {
   BrowserRouter,
   Route,
@@ -85,7 +85,14 @@ const ProductDetailRoute = () => {
   );
 };
 
-const CatalogRoute = ({ currentUser, categoryDefinitions, productTypes }) => {
+const CatalogRoute = ({
+  currentUser,
+  categoryDefinitions,
+  productTypes,
+  onCategoryAdded,
+  onCategoryUpdated,
+  onCategoryDeleted,
+}) => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const selectedCategory = searchParams.get("categoria") || "Todos";
@@ -163,6 +170,9 @@ const CatalogRoute = ({ currentUser, categoryDefinitions, productTypes }) => {
         navigate(`/productos?categoria=${encodeURIComponent(category)}`);
       }}
       onSubcategorySelect={handleSubcategorySelect}
+      onCategoryAdded={onCategoryAdded}
+      onCategoryUpdated={onCategoryUpdated}
+      onCategoryDeleted={onCategoryDeleted}
     />
   );
 };
@@ -180,34 +190,57 @@ function AppContent() {
   const [productTypesState, setProductTypesState] =
     useState(staticProductTypes);
 
+  const fetchMergedCategories = useCallback(async () => {
+    try {
+      const data = await getCategories();
+      if (data && Array.isArray(data.categories)) {
+        return data.categories.map((dbCat) => {
+          const staticMatch = staticCategoryDefinitions.find(
+            (s) => s.name.toLowerCase() === dbCat.name.toLowerCase(),
+          );
+          return {
+            _id: dbCat._id,
+            name: dbCat.name,
+            image: dbCat.image || staticMatch?.image || "",
+            createdAt: dbCat.createdAt,
+            shortDescription:
+              staticMatch?.shortDescription ||
+              "Muebles de excelente diseño y calidad.",
+            subcategories: staticMatch?.subcategories || [],
+          };
+        });
+      }
+    } catch (err) {
+      console.error("Error al cargar categorías dinámicas:", err);
+    }
+    return null;
+  }, []);
+
+  const refreshCategories = useCallback(async () => {
+    const merged = await fetchMergedCategories();
+    if (merged) {
+      setCategoryDefinitionsState(merged);
+      setProductTypesState(merged.map((c) => c.name));
+    }
+  }, [fetchMergedCategories]);
+
   useEffect(() => {
-    const fetchCategories = async () => {
-      try {
-        const data = await getCategories();
-        if (data && data.categories) {
-          const merged = data.categories.map((dbCat) => {
-            const staticMatch = staticCategoryDefinitions.find(
-              (s) => s.name.toLowerCase() === dbCat.name.toLowerCase(),
-            );
-            return {
-              _id: dbCat._id,
-              name: dbCat.name,
-              image: dbCat.image || staticMatch?.image || "",
-              shortDescription:
-                staticMatch?.shortDescription ||
-                "Muebles de excelente diseño y calidad.",
-              subcategories: staticMatch?.subcategories || [],
-            };
-          });
-          setCategoryDefinitionsState(merged);
-          setProductTypesState(merged.map((c) => c.name));
-        }
-      } catch (err) {
-        console.error("Error al cargar categorías dinámicas:", err);
+    let isMounted = true;
+
+    const loadInitialCategories = async () => {
+      const merged = await fetchMergedCategories();
+      if (isMounted && merged) {
+        setCategoryDefinitionsState(merged);
+        setProductTypesState(merged.map((c) => c.name));
       }
     };
-    fetchCategories();
-  }, []);
+
+    loadInitialCategories();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [fetchMergedCategories]);
 
   const handleNavigate = (destination) => {
     if (destination.startsWith("/productos")) {
@@ -323,6 +356,9 @@ function AppContent() {
               currentUser={user}
               categoryDefinitions={categoryDefinitionsState}
               productTypes={productTypesState}
+              onCategoryAdded={refreshCategories}
+              onCategoryUpdated={refreshCategories}
+              onCategoryDeleted={refreshCategories}
             />
           }
         />

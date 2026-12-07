@@ -96,7 +96,7 @@ No existe `package.json` en la raíz; `backend/` y `client/` se gestionan de for
 ## 6. Referencia de API y cobertura real en Frontend (42 endpoints)
 
 **Autenticación:** `protect` (`backend/src/middleware/authMiddleware.js:3-20`) verifica el JWT desde cookie `authToken` o header `Authorization: Bearer ...` sin consultar la BD (`AUD-007`). `authorizeRoles(...roles)` (`authorizeRoles.js:1-17`) valida `req.user.role`.
-**Formato de error:** inconsistente — el middleware central (`server.js:116`) responde `{ error: "..." }`, mientras `UserController`, `authMiddleware` y otros responden `{ message: "..." }` (`AUD-002`).
+**Formato de error:** unificado en Bloque P1 — el middleware central (`server.js:171`), `CategoryController` y `contactController` responden `{ message, error: message }` para compatibilidad con todos los consumidores (`AUD-002` resuelto).
 
 | Recurso | Método y ruta | Protección | Consumido por Frontend | Notas clave |
 |---|---|---|---|---|
@@ -109,7 +109,7 @@ No existe `package.json` en la raíz; `backend/` y `client/` se gestionan de for
 | | `DELETE /api/users/:id` | `protect`, `manager`/`admin` | No | Soft delete (`AUD-010`) |
 | | `PATCH /api/users/:id/restore` | `protect`, `admin` | No | Restaura soft delete |
 | **Products** | `GET /api/products` | Pública | Sí (`HomePage`, `CatalogPage`, `SalesPage`) | Sin paginación (`AUD-021`) |
-| | `GET /api/products/:id` | Pública | Sí (`ProductDetailPage`, `ProductForm`) | Bug `AUD-018`: usa `findById({...})` e ignora `isDeleted: false` |
+| | `GET /api/products/:id` | Pública | Sí (`ProductDetailPage`, `ProductForm`) | Valida `ObjectId` y filtra `isDeleted: false` (`AUD-018` resuelto) |
 | | `POST /api/products` | `protect`, `manager`/`admin` | Sí (`ProductForm.jsx`) | Whitelist de campos del schema (`AUD-020` resuelto) |
 | | `PUT /api/products/:id` | `protect`, `manager`/`admin` | Sí (`ProductForm.jsx`) | Whitelist de campos, filtra `isDeleted: false` (`AUD-020` resuelto) |
 | | `DELETE /api/products/:id` | `protect`, `manager`/`admin` | Sí (`ProductDetailPage.jsx`) | Soft delete |

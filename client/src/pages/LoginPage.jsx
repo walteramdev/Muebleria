@@ -33,8 +33,12 @@ function LoginPage({ onLoginSuccess }) {
         }
         onLoginSuccess(data.user);
       } else {
-        const errorData = await response.json();
-        setError(errorData.message || "Credenciales incorrectas o error al iniciar sesión.");
+        const errorData = await response.json().catch(() => null);
+        setError(
+          errorData?.message ||
+            errorData?.error ||
+            "Credenciales incorrectas o error al iniciar sesión.",
+        );
       }
     } catch (err) {
       console.error("login error:", err);

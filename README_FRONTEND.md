@@ -17,7 +17,7 @@ Lo que el frontend **sí tiene conectado al backend hoy**:
 - **Alta y edición de productos (`/createProduct`, `/productos/editar/:id`):** `ProductForm.jsx` conectado a `POST/PUT /api/products` con carga drag-and-drop a Cloudinary.
 - **Autenticación (`/iniciar-sesion`):** `AuthProvider.jsx` alineado con cookies HTTP-only (`POST /api/users/login`, `GET /api/users/check-session`, `POST /api/users/logout` con `credentials: "include"`). No almacena JWT en `localStorage` desde `6d8a6ba`.
 - **Contacto (`/contacto`):** `ContactPage.jsx` conectado a `POST /api/contact/send` (`{ name, message }`) + enlace directo a WhatsApp.
-- **POS de ventas (`/ventas`):** `SalesPage.jsx` conectado a `GET /api/products`, `GET /api/employees`, `GET /api/clients` y `POST /api/sales` *(nota: URLs hardcodeadas a `http://localhost:5000` — `AUD-061`; link en `Header` actualmente comentado — `AUD-053`)*.
+- **POS de ventas (`/ventas`):** `SalesPage.jsx` conectado a `GET /api/products`, `GET /api/employees`, `GET /api/clients` y `POST /api/sales` vía `API_BASE_URL`, con manejo de errores inline y tope de cantidad contra stock *(nota: link en `Header` actualmente comentado — `AUD-053`; fórmula de vuelto en pagos combinados y UI de caja pendientes para Bloque P2)*.
 
 Lo que **sigue incompleto o en estado prototipo**:
 - **Carrito (`/carrito`):** persiste solo en `localStorage` (`CartProvider.jsx`), muestra texto placeholder `Lorem ipsum` (`CartPage.jsx:18-35`) y **no tiene checkout ni conexión a `/api/orders`** (`AUD-060`).

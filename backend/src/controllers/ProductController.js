@@ -1,3 +1,4 @@
+const mongoose = require("mongoose");
 const Product = require("../models/Product");
 
 const ALLOWED_PRODUCT_FIELDS = [
@@ -198,8 +199,15 @@ const getProducts = async (req, res, next) => {
 };
 const getProductById = async (req, res, next) => {
   try {
-    const product = await Product.findById({
-      _id: req.params.id,
+    const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      const error = new Error("ID de producto inválido.");
+      error.status = 400;
+      return next(error);
+    }
+
+    const product = await Product.findOne({
+      _id: id,
       isDeleted: false,
     });
 

@@ -1,11 +1,22 @@
 import React, { useEffect, useState } from "react";
+import { API_BASE_URL } from "../../../config";
 import "../styles/SalesPage.css";
+
+const parseJsonSafe = async (response) => {
+  try {
+    return await response.json();
+  } catch {
+    return null;
+  }
+};
 
 const SalesPage = () => {
   const [products, setProducts] = useState([]);
   const [search, setSearch] = useState("");
   const [cart, setCart] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState(null);
+  const [feedback, setFeedback] = useState(null);
 
   const [employees, setEmployees] = useState([]);
   const [clients, setClients] = useState([]);
@@ -27,42 +38,64 @@ const SalesPage = () => {
 
   const fetchProducts = async () => {
     try {
-      const res = await fetch("http://localhost:5000/api/products", {
+      const res = await fetch(`${API_BASE_URL}/products`, {
         credentials: "include",
       });
-      const data = await res.json();
+      const data = await parseJsonSafe(res);
 
-      const filtered = data.products.filter(
-        (item) => !item.isDeleted && item.stock > 0,
-      );
+      if (!res.ok) {
+        throw new Error(
+          data?.message || data?.error || "No se pudieron cargar los productos.",
+        );
+      }
+
+      const list = Array.isArray(data?.products) ? data.products : [];
+      const filtered = list.filter((item) => !item.isDeleted && item.stock > 0);
 
       setProducts(filtered);
     } catch (error) {
       console.error("Error al cargar productos:", error);
+      setLoadError(error.message || "Error al cargar productos.");
     }
   };
 
   const fetchEmployees = async () => {
     try {
-      const res = await fetch("http://localhost:5000/api/employees", {
+      const res = await fetch(`${API_BASE_URL}/employees`, {
         credentials: "include",
       });
-      const data = await res.json();
-      setEmployees(data.employees);
+      const data = await parseJsonSafe(res);
+
+      if (!res.ok) {
+        throw new Error(
+          data?.message || data?.error || "No se pudieron cargar los empleados.",
+        );
+      }
+
+      setEmployees(Array.isArray(data?.employees) ? data.employees : []);
     } catch (error) {
       console.error("Error al cargar empleados:", error);
+      setLoadError((prev) => prev || error.message || "Error al cargar empleados.");
     }
   };
 
   const fetchClients = async () => {
     try {
-      const res = await fetch("http://localhost:5000/api/clients", {
+      const res = await fetch(`${API_BASE_URL}/clients`, {
         credentials: "include",
       });
-      const data = await res.json();
-      setClients(data.clients);
+      const data = await parseJsonSafe(res);
+
+      if (!res.ok) {
+        throw new Error(
+          data?.message || data?.error || "No se pudieron cargar los clientes.",
+        );
+      }
+
+      setClients(Array.isArray(data?.clients) ? data.clients : []);
     } catch (error) {
       console.error("Error al cargar clientes:", error);
+      setLoadError((prev) => prev || error.message || "Error al cargar clientes.");
     }
   };
 
@@ -101,11 +134,19 @@ const SalesPage = () => {
   };
 
   const updateQuantity = (id, qty) => {
-    const quantity = Number(qty);
-    if (quantity <= 0) return;
+    const quantity = Math.floor(Number(qty));
+    if (!Number.isFinite(quantity) || quantity <= 0) return;
 
     setCart((prev) =>
-      prev.map((item) => (item._id === id ? { ...item, quantity } : item)),
+      prev.map((item) => {
+        if (item._id !== id) return item;
+        const maxStock = Number(item.stock);
+        const clampedQuantity =
+          Number.isFinite(maxStock) && maxStock > 0
+            ? Math.min(quantity, maxStock)
+            : quantity;
+        return { ...item, quantity: clampedQuantity };
+      }),
     );
   };
 
@@ -145,19 +186,24 @@ const SalesPage = () => {
   // ==============================
 
   const handleConfirmSale = async () => {
+    setFeedback(null);
+
     try {
       if (cart.length === 0) {
-        alert("No hay productos en la venta");
+        setFeedback({ type: "error", text: "No hay productos en la venta." });
         return;
       }
 
       if (!selectedEmployee) {
-        alert("Debes seleccionar un empleado");
+        setFeedback({ type: "error", text: "Debes seleccionar un empleado." });
         return;
       }
 
       if (totalPaid < total) {
-        alert("El monto pagado es insuficiente");
+        setFeedback({
+          type: "error",
+          text: "El monto pagado es insuficiente.",
+        });
         return;
       }
 
@@ -176,19 +222,24 @@ const SalesPage = () => {
         })),
       };
 
-      const response = await fetch("http://localhost:5000/api/sales", {
+      const response = await fetch(`${API_BASE_URL}/sales`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
         body: JSON.stringify(body),
       });
 
+      const responseData = await parseJsonSafe(response);
+
       if (!response.ok) {
-        const err = await response.json();
-        throw new Error(err.message);
+        throw new Error(
+          responseData?.message ||
+            responseData?.error ||
+            `Error ${response.status}: No se pudo registrar la venta.`,
+        );
       }
 
-      alert("Venta realizada con éxito");
+      setFeedback({ type: "success", text: "Venta realizada con éxito." });
 
       // Reset
       setCart([]);
@@ -197,7 +248,10 @@ const SalesPage = () => {
       fetchProducts();
     } catch (error) {
       console.error(error);
-      alert(error.message || "Error al realizar la venta");
+      setFeedback({
+        type: "error",
+        text: error.message || "Error al realizar la venta.",
+      });
     } finally {
       setLoading(false);
     }
@@ -209,6 +263,22 @@ const SalesPage = () => {
 
   return (
     <div className="sales-container">
+      {loadError && (
+        <div
+          role="alert"
+          style={{
+            marginBottom: "16px",
+            padding: "12px 16px",
+            background: "rgba(201, 93, 78, 0.12)",
+            borderLeft: "4px solid #C95D4E",
+            color: "#C95D4E",
+            borderRadius: "4px",
+          }}
+        >
+          {loadError}
+        </div>
+      )}
+
       <div className="search-bar">
         <input
           type="text"
@@ -272,6 +342,7 @@ const SalesPage = () => {
               <input
                 type="number"
                 min="1"
+                max={item.stock}
                 value={item.quantity}
                 onChange={(e) => updateQuantity(item._id, e.target.value)}
               />
@@ -313,6 +384,28 @@ const SalesPage = () => {
 
           <h3>Total pagado: ${totalPaid}</h3>
           <h3>Cambio: ${change}</h3>
+
+          {feedback && (
+            <div
+              role={feedback.type === "error" ? "alert" : "status"}
+              style={{
+                margin: "12px 0",
+                padding: "10px 14px",
+                borderRadius: "4px",
+                background:
+                  feedback.type === "error"
+                    ? "rgba(201, 93, 78, 0.12)"
+                    : "rgba(46, 125, 50, 0.12)",
+                borderLeft:
+                  feedback.type === "error"
+                    ? "4px solid #C95D4E"
+                    : "4px solid #2E7D32",
+                color: feedback.type === "error" ? "#C95D4E" : "#2E7D32",
+              }}
+            >
+              {feedback.text}
+            </div>
+          )}
 
           <button
             className="btn-confirm"

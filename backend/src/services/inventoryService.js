@@ -1,3 +1,4 @@
+const mongoose = require("mongoose");
 const Product = require("../models/Product");
 
 /**
@@ -29,8 +30,15 @@ const processProducts = async ({ products, session = null }) => {
   let total = 0;
 
   const processedProducts = [];
+  const requestedQuantities = new Map();
 
   for (const item of products) {
+    if (!item || typeof item !== "object") {
+      const error = new Error("Formato de producto inválido.");
+      error.status = 400;
+      throw error;
+    }
+
     const {
       product: productId,
       quantity,
@@ -45,8 +53,8 @@ const processProducts = async ({ products, session = null }) => {
     // Validar producto
     // -----------------------------
 
-    if (!productId) {
-      const error = new Error("El producto es obligatorio.");
+    if (!productId || !mongoose.Types.ObjectId.isValid(productId)) {
+      const error = new Error("ID de producto inválido.");
       error.status = 400;
       throw error;
     }
@@ -93,10 +101,10 @@ const processProducts = async ({ products, session = null }) => {
     }
 
     // -----------------------------
-    // Buscar producto
+    // Buscar producto activo
     // -----------------------------
 
-    const query = Product.findById(productId);
+    const query = Product.findOne({ _id: productId, isDeleted: false });
 
     if (session) {
       query.session(session);
@@ -126,10 +134,13 @@ const processProducts = async ({ products, session = null }) => {
     }
 
     // -----------------------------
-    // Comprobar stock
+    // Comprobar stock acumulado
     // -----------------------------
 
-    if (productDB.stock < qty) {
+    const productKey = String(productDB._id);
+    const totalRequested = (requestedQuantities.get(productKey) || 0) + qty;
+
+    if (productDB.stock < totalRequested) {
       const error = new Error(
         `Stock insuficiente para ${productDB.name}. ` +
           `Stock disponible: ${productDB.stock}.`,
@@ -138,6 +149,8 @@ const processProducts = async ({ products, session = null }) => {
       error.status = 400;
       throw error;
     }
+
+    requestedQuantities.set(productKey, totalRequested);
 
     // -----------------------------
     // Calcular subtotal del producto
@@ -229,7 +242,12 @@ const decreaseStock = async (products, session) => {
     const productId = item.product;
     const quantity = Number(item.quantity);
 
-    if (!productId || !Number.isInteger(quantity) || quantity <= 0) {
+    if (
+      !productId ||
+      !mongoose.Types.ObjectId.isValid(productId) ||
+      !Number.isInteger(quantity) ||
+      quantity <= 0
+    ) {
       const error = new Error(
         "Producto o cantidad inválida para descontar stock.",
       );
@@ -241,6 +259,7 @@ const decreaseStock = async (products, session) => {
     const updatedProduct = await Product.findOneAndUpdate(
       {
         _id: productId,
+        isDeleted: false,
         stock: { $gte: quantity },
       },
       {
@@ -249,7 +268,7 @@ const decreaseStock = async (products, session) => {
         },
       },
       {
-        new: true,
+        returnDocument: "after",
         session,
         runValidators: true,
       },

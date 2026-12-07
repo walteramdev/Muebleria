@@ -1,14 +1,26 @@
 import { API_BASE_URL } from "../config";
 const BASE_URL = `${API_BASE_URL}/products`;
 
+const parseJsonSafe = async (response) => {
+  try {
+    return await response.json();
+  } catch {
+    return null;
+  }
+};
+
 const handleResponse = async (response) => {
-  const data = await response.json();
+  const data = await parseJsonSafe(response);
 
   if (!response.ok) {
-    throw new Error(data.message || "Error en la petición");
+    throw new Error(
+      data?.message ||
+        data?.error ||
+        `Error ${response.status}: ${response.statusText || "Error en la petición"}`,
+    );
   }
 
-  return data;
+  return data ?? {};
 };
 
 export const getAllProducts = async () => {

@@ -33,10 +33,12 @@ const ProductDetailPage = ({ onBack = () => {}, currentUser = null }) => {
         credentials: "include",
       });
 
-      const data = await response.json();
+      const data = await response.json().catch(() => null);
 
       if (!response.ok) {
-        throw new Error(data.message || "Error al eliminar producto");
+        throw new Error(
+          data?.message || data?.error || "Error al eliminar producto",
+        );
       }
 
       setShowSuccessModal(true);

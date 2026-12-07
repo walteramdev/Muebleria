@@ -15,7 +15,8 @@ const createCategory = async (req, res, next) => {
     console.log("createCategory recibida en backend - name:", name, "image:", image);
 
     if (!name) {
-      return res.status(400).json({ error: "El nombre de la categoría es obligatorio." });
+      const message = "El nombre de la categoría es obligatorio.";
+      return res.status(400).json({ message, error: message });
     }
 
     const escapedName = name.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -38,7 +39,8 @@ const createCategory = async (req, res, next) => {
         });
       } else {
         console.log("createCategory - Categoría duplicada activa encontrada:", existingCategory);
-        return res.status(400).json({ error: "Ya existe una categoría con ese nombre." });
+        const message = "Ya existe una categoría con ese nombre.";
+        return res.status(400).json({ message, error: message });
       }
     }
 
@@ -63,7 +65,8 @@ const updateCategory = async (req, res, next) => {
 
     const category = await Category.findOne({ _id: id, isDeleted: { $ne: true } });
     if (!category) {
-      return res.status(404).json({ error: "Categoría no encontrada." });
+      const message = "Categoría no encontrada.";
+      return res.status(404).json({ message, error: message });
     }
 
     if (name) {
@@ -74,7 +77,8 @@ const updateCategory = async (req, res, next) => {
         isDeleted: { $ne: true },
       });
       if (existingCategory) {
-        return res.status(400).json({ error: "Ya existe otra categoría con ese nombre." });
+        const message = "Ya existe otra categoría con ese nombre.";
+        return res.status(400).json({ message, error: message });
       }
       category.name = name.trim();
     }
@@ -96,13 +100,14 @@ const updateCategory = async (req, res, next) => {
 const deleteCategory = async (req, res, next) => {
   try {
     const { id } = req.params;
-    const category = await Category.findByIdAndUpdate(
-      id,
+    const category = await Category.findOneAndUpdate(
+      { _id: id, isDeleted: { $ne: true } },
       { isDeleted: true, deletedAt: new Date() },
-      { new: true }
+      { returnDocument: "after" }
     );
     if (!category) {
-      return res.status(404).json({ error: "Categoría no encontrada o ya eliminada." });
+      const message = "Categoría no encontrada o ya eliminada.";
+      return res.status(404).json({ message, error: message });
     }
     res.status(200).json({ message: "Categoría eliminada con éxito." });
   } catch (error) {

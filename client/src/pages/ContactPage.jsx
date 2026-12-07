@@ -35,10 +35,12 @@ const ContactPage = () => {
         body: JSON.stringify(formData),
       });
 
-      const data = await response.json();
+      const data = await response.json().catch(() => null);
 
       if (!response.ok) {
-        throw new Error(data.error || "Error al enviar el mensaje");
+        throw new Error(
+          data?.message || data?.error || "Error al enviar el mensaje",
+        );
       }
 
       setStatus("success");

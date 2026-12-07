@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { useNavigate, useParams, Link } from "react-router-dom";
 import { API_BASE_URL } from "../../../config";
 import "../../../styles/admin.css";
@@ -32,6 +32,7 @@ function ProductForm() {
   const navigate = useNavigate();
   const { id } = useParams();
   const isEditMode = Boolean(id);
+  const fileInputRef = useRef(null);
 
   const [categoryOptions, setCategoryOptions] = useState([]);
   const [formData, setFormData] = useState({
@@ -118,17 +119,15 @@ function ProductForm() {
 
   //   return `https://res.cloudinary.com/dueakzjkm/image/upload/w_800,h_800,c_pad,g_auto,f_auto,q_auto/${publicId}`;
   // };
-  const handleDrop = async (e) => {
-    e.preventDefault();
-
-    const files = Array.from(e.dataTransfer.files);
+  const uploadImageFiles = async (files) => {
     const imageFiles = files.filter((file) => file.type.startsWith("image/"));
 
     if (imageFiles.length === 0) {
-      setError("Por favor, arrastra solo archivos de imagen.");
+      setError("Por favor, seleccioná solo archivos de imagen.");
       return;
     }
 
+    setError(null);
     for (let file of imageFiles) {
       setUploading(true);
       const data = await uploadToCloudinary(file);
@@ -144,6 +143,19 @@ function ProductForm() {
       }
       setUploading(false);
     }
+  };
+
+  const handleDrop = async (e) => {
+    e.preventDefault();
+    const files = Array.from(e.dataTransfer.files);
+    await uploadImageFiles(files);
+  };
+
+  const handleFileSelect = async (e) => {
+    const files = Array.from(e.target.files || []);
+    e.target.value = "";
+    if (files.length === 0) return;
+    await uploadImageFiles(files);
   };
 
   const handleChange = (e) => {
@@ -198,9 +210,13 @@ function ProductForm() {
           credentials: "include",
         });
 
-        if (!response.ok) throw new Error("Error cargando producto");
+        const data = await response.json().catch(() => null);
 
-        const data = await response.json();
+        if (!response.ok) {
+          throw new Error(
+            data?.message || data?.error || "Error cargando producto",
+          );
+        }
 
         const product = data.product;
 
@@ -210,8 +226,10 @@ function ProductForm() {
             name: product.name || "",
             shortDescription: product.shortDescription || "",
             description: product.description || "",
-            price: product.price || "",
-            stock: product.stock || "",
+            price: product.price ?? "",
+            stock: product.stock ?? "",
+            brand: product.brand || "",
+            supplier: product.supplier || "",
             category: product.category || "",
           },
           features: product.features || {},
@@ -223,7 +241,8 @@ function ProductForm() {
         setImages(initialInfo.images);
         setInitialData(initialInfo);
       } catch (err) {
-        setError("No se pudo cargar el producto", err);
+        console.error("No se pudo cargar el producto:", err);
+        setError(err.message || "No se pudo cargar el producto");
       } finally {
         setLoading(false);
       }
@@ -302,13 +321,38 @@ function ProductForm() {
     let firstFailedField = null;
 
     requiredFields.forEach((field) => {
-      if (!formData[field] || String(formData[field]).trim() === "") {
+      const value = formData[field];
+      if (
+        value === null ||
+        value === undefined ||
+        String(value).trim() === ""
+      ) {
         errors[field] = "Completar campo";
         if (!firstFailedField) {
           firstFailedField = field;
         }
       }
     });
+
+    if (!errors.price) {
+      const parsedPrice = Number(formData.price);
+      if (!Number.isFinite(parsedPrice) || parsedPrice < 0) {
+        errors.price = "El precio debe ser mayor o igual a 0";
+        if (!firstFailedField) {
+          firstFailedField = "price";
+        }
+      }
+    }
+
+    if (!errors.stock) {
+      const parsedStock = Number(formData.stock);
+      if (!Number.isFinite(parsedStock) || parsedStock < 0) {
+        errors.stock = "El stock debe ser mayor o igual a 0";
+        if (!firstFailedField) {
+          firstFailedField = "stock";
+        }
+      }
+    }
 
     if (!images || images.length === 0) {
       errors.images = "Completar campo";
@@ -347,9 +391,7 @@ function ProductForm() {
         price: Number(formData.price),
         stock: Number(formData.stock),
         images,
-        ...(Object.keys(filteredFeatures).length > 0 && {
-          features: filteredFeatures,
-        }),
+        features: filteredFeatures,
       };
 
       console.log("Enviando datos:", JSON.stringify(productData, null, 2));
@@ -367,12 +409,13 @@ function ProductForm() {
         credentials: "include",
       });
 
-      const responseData = await response.json();
+      const responseData = await response.json().catch(() => null);
 
       if (!response.ok) {
         console.error("Error del servidor:", responseData);
         throw new Error(
-          responseData.message ||
+          responseData?.message ||
+            responseData?.error ||
             `Error ${response.status}: ${response.statusText}`,
         );
       }
@@ -573,7 +616,7 @@ function ProductForm() {
                     display: "block",
                   }}
                 >
-                  Completar campo
+                  {fieldErrors.price}
                 </span>
               )}
               <input
@@ -610,7 +653,7 @@ function ProductForm() {
                     display: "block",
                   }}
                 >
-                  Completar campo
+                  {fieldErrors.stock}
                 </span>
               )}
               <input
@@ -620,6 +663,28 @@ function ProductForm() {
                 value={formData.stock}
                 onChange={handleChange}
                 min="0"
+              />
+            </div>
+
+            <div className="form-group">
+              <label htmlFor="brand">Marca</label>
+              <input
+                type="text"
+                id="brand"
+                name="brand"
+                value={formData.brand}
+                onChange={handleChange}
+              />
+            </div>
+
+            <div className="form-group">
+              <label htmlFor="supplier">Proveedor</label>
+              <input
+                type="text"
+                id="supplier"
+                name="supplier"
+                value={formData.supplier}
+                onChange={handleChange}
               />
             </div>
 
@@ -690,13 +755,31 @@ function ProductForm() {
                   Completar campo
                 </span>
               )}
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/*"
+                multiple
+                onChange={handleFileSelect}
+                style={{ display: "none" }}
+              />
               <div
                 className="image-drop-zone"
                 id="images-dropzone"
+                role="button"
+                tabIndex={0}
+                onClick={() => fileInputRef.current?.click()}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    fileInputRef.current?.click();
+                  }
+                }}
                 onDragOver={(e) => e.preventDefault()}
                 onDrop={handleDrop}
+                style={{ cursor: "pointer" }}
               >
-                <p>Arrastrá imágenes aquí</p>
+                <p>Arrastrá imágenes aquí o hacé clic para seleccionar</p>
               </div>
             </div>
 
