@@ -1,5 +1,7 @@
 const mongoose = require("mongoose");
 const Sale = require("../models/Sale");
+const Employee = require("../models/Employee");
+const Client = require("../models/Client");
 const CashRegister = require("../models/CashRegister");
 const { processProducts, decreaseStock } = require("./inventoryService");
 
@@ -70,8 +72,15 @@ const createSale = async ({ client = null, employee, products, payments }) => {
   }
 
   const allowedPaymentMethods = ["cash", "card", "transfer"];
+  const normalizedPayments = [];
 
   for (const payment of payments) {
+    if (!payment || typeof payment !== "object") {
+      const error = new Error("Formato de pago inválido.");
+      error.status = 400;
+      throw error;
+    }
+
     if (!allowedPaymentMethods.includes(payment.method)) {
       const error = new Error(`Método de pago inválido: ${payment.method}`);
 
@@ -79,16 +88,34 @@ const createSale = async ({ client = null, employee, products, payments }) => {
       throw error;
     }
 
+    if (
+      payment.amount === "" ||
+      payment.amount === null ||
+      payment.amount === undefined ||
+      typeof payment.amount === "boolean"
+    ) {
+      const error = new Error(
+        "Los montos de pago deben ser números válidos mayores a 0.",
+      );
+      error.status = 400;
+      throw error;
+    }
+
     const amount = Number(payment.amount);
 
-    if (!Number.isFinite(amount) || amount < 0) {
+    if (!Number.isFinite(amount) || amount <= 0) {
       const error = new Error(
-        "Los montos de pago deben ser números válidos mayores o iguales a 0.",
+        "Los montos de pago deben ser números válidos mayores a 0.",
       );
 
       error.status = 400;
       throw error;
     }
+
+    normalizedPayments.push({
+      method: payment.method,
+      amount: Number(amount.toFixed(2)),
+    });
   }
 
   // ---------------------------------
@@ -99,6 +126,35 @@ const createSale = async ({ client = null, employee, products, payments }) => {
 
   try {
     session.startTransaction();
+
+    // ---------------------------------
+    // Verificar empleado activo (y cliente si se envió)
+    // ---------------------------------
+
+    const employeeDoc = await Employee.findOne({
+      _id: employee,
+      isDeleted: false,
+      status: "active",
+    }).session(session);
+
+    if (!employeeDoc) {
+      const error = new Error("Empleado no encontrado o inactivo.");
+      error.status = 404;
+      throw error;
+    }
+
+    if (client !== null) {
+      const clientDoc = await Client.findOne({
+        _id: client,
+        isDeleted: false,
+      }).session(session);
+
+      if (!clientDoc) {
+        const error = new Error("Cliente no encontrado.");
+        error.status = 404;
+        throw error;
+      }
+    }
 
     // ---------------------------------
     // Comprobar caja abierta
@@ -121,19 +177,38 @@ const createSale = async ({ client = null, employee, products, payments }) => {
     // Procesar productos
     // ---------------------------------
 
-    const { products: processedProducts, total } = await processProducts({
+    const {
+      products: processedProducts,
+      subtotal,
+      totalDiscount,
+      total,
+    } = await processProducts({
       products,
       session,
     });
 
     // ---------------------------------
-    // Calcular total pagado
+    // Calcular totales pagados y validar sobrepago no-efectivo
     // ---------------------------------
 
-    const totalPaid = payments.reduce(
-      (acc, payment) => acc + Number(payment.amount),
-      0,
+    const totalPaid = Number(
+      normalizedPayments.reduce((acc, p) => acc + p.amount, 0).toFixed(2),
     );
+
+    const nonCashPaid = Number(
+      normalizedPayments
+        .filter((p) => p.method !== "cash")
+        .reduce((acc, p) => acc + p.amount, 0)
+        .toFixed(2),
+    );
+
+    if (nonCashPaid > total) {
+      const error = new Error(
+        "Los pagos con tarjeta o transferencia no pueden superar el total de la venta.",
+      );
+      error.status = 400;
+      throw error;
+    }
 
     if (totalPaid < total) {
       const error = new Error("El monto pagado es insuficiente.");
@@ -143,20 +218,10 @@ const createSale = async ({ client = null, employee, products, payments }) => {
     }
 
     // ---------------------------------
-    // Calcular vuelto
+    // Calcular vuelto (solo proviene del efectivo)
     // ---------------------------------
 
-    let change = 0;
-
-    const cashPayment = payments.find((payment) => payment.method === "cash");
-
-    if (cashPayment) {
-      const cashAmount = Number(cashPayment.amount);
-
-      if (cashAmount > total) {
-        change = Number((cashAmount - total).toFixed(2));
-      }
-    }
+    const change = Number(Math.max(0, totalPaid - total).toFixed(2));
 
     // ---------------------------------
     // Descontar stock
@@ -182,8 +247,11 @@ const createSale = async ({ client = null, employee, products, payments }) => {
           employee,
           order: null,
           products: processedProducts,
+          subtotal,
+          totalDiscount,
           total,
-          payments,
+          payments: normalizedPayments,
+          change,
           status: "completed",
         },
       ],
@@ -193,16 +261,28 @@ const createSale = async ({ client = null, employee, products, payments }) => {
     );
 
     // ---------------------------------
-    // Registrar movimientos en caja
+    // Registrar movimientos en caja (efectivo neto descontando vuelto)
     // ---------------------------------
 
-    for (const payment of payments) {
-      cashRegister.movements.push({
-        type: "sale",
-        amount: Number(payment.amount),
-        method: payment.method,
-        reference: invoiceNumber,
-      });
+    let remainingChange = change;
+
+    for (const payment of normalizedPayments) {
+      let movementAmount = payment.amount;
+
+      if (payment.method === "cash" && remainingChange > 0) {
+        const deducted = Math.min(movementAmount, remainingChange);
+        movementAmount = Number((movementAmount - deducted).toFixed(2));
+        remainingChange = Number((remainingChange - deducted).toFixed(2));
+      }
+
+      if (movementAmount > 0) {
+        cashRegister.movements.push({
+          type: "sale",
+          amount: movementAmount,
+          method: payment.method,
+          reference: invoiceNumber,
+        });
+      }
     }
 
     await cashRegister.save({
@@ -227,6 +307,39 @@ const createSale = async ({ client = null, employee, products, payments }) => {
   }
 };
 
+const getSales = async () => {
+  const sales = await Sale.find()
+    .sort({ createdAt: -1 })
+    .populate("client", "firstName lastName nationalId")
+    .populate("employee", "firstName lastName nationalId")
+    .populate("order", "orderNumber status");
+
+  return sales;
+};
+
+const getSaleById = async (saleId) => {
+  if (!saleId || !mongoose.Types.ObjectId.isValid(saleId)) {
+    const error = new Error("ID de venta inválido.");
+    error.status = 400;
+    throw error;
+  }
+
+  const sale = await Sale.findById(saleId)
+    .populate("client", "firstName lastName nationalId")
+    .populate("employee", "firstName lastName nationalId")
+    .populate("order", "orderNumber status");
+
+  if (!sale) {
+    const error = new Error("Venta no encontrada.");
+    error.status = 404;
+    throw error;
+  }
+
+  return sale;
+};
+
 module.exports = {
   createSale,
+  getSales,
+  getSaleById,
 };

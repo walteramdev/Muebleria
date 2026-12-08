@@ -187,8 +187,14 @@ const Header = ({
   };
 
   const handleLogoutClick = () => {
+    setIsMobileMenuOpen(false);
+    setIsMobileProductsOpen(false);
     onLogout();
   };
+
+  const canAccessSales = ["employee", "manager", "admin"].includes(
+    currentUser?.role,
+  );
 
   const isActive = (view) => activeView === view;
   return (
@@ -237,7 +243,7 @@ const Header = ({
               Productos
             </button>
           </div>
-          {/* {currentUser && (
+          {canAccessSales && (
             <button
               type="button"
               className={isActive("sales") ? "active" : ""}
@@ -245,7 +251,7 @@ const Header = ({
             >
               Ventas
             </button>
-          )} */}
+          )}
           <button
             type="button"
             className={isActive("about") ? "active" : ""}
@@ -292,13 +298,7 @@ const Header = ({
               >
                 PERFIL
               </button> */}
-              <button
-                type="button"
-                onClick={(event) => {
-                  handleLogoutClick();
-                  handleNavClick("/iniciar-sesion")(event);
-                }}
-              >
+              <button type="button" onClick={handleLogoutClick}>
                 Cerrar Sesion
               </button>
             </>
@@ -468,11 +468,11 @@ const Header = ({
         <button type="button" onClick={handleNavClick("/nosotros")}>
           Nosotros
         </button>
-        {/* {currentUser && (
+        {canAccessSales && (
           <button type="button" onClick={handleNavClick("/ventas")}>
             Ventas
           </button>
-        )} */}
+        )}
         <button type="button" onClick={handleNavClick("/contacto")}>
           Contacto
         </button>

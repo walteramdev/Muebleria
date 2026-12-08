@@ -1,8 +1,8 @@
-const { createSale } = require("../services/saleService");
+const { createSale, getSales, getSaleById } = require("../services/saleService");
 
 const createSaleController = async (req, res, next) => {
   try {
-    const { client, employee, products, payments } = req.body;
+    const { client, employee, products, payments } = req.body || {};
 
     const result = await createSale({
       client,
@@ -23,8 +23,34 @@ const createSaleController = async (req, res, next) => {
   }
 };
 
+const getSalesController = async (req, res, next) => {
+  try {
+    const sales = await getSales();
+    return res.status(200).json({
+      message: "Ventas recuperadas con éxito.",
+      sales,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+const getSaleByIdController = async (req, res, next) => {
+  try {
+    const sale = await getSaleById(req.params.id);
+    return res.status(200).json({
+      message: "Venta recuperada con éxito.",
+      sale,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 module.exports = {
   createSaleController,
+  getSalesController,
+  getSaleByIdController,
 };
 
 // const Sale = require("../models/Sale");

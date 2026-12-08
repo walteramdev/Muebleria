@@ -13,8 +13,8 @@
 
 **Chenille** es una aplicación MERN para una mueblería con dos canales planificados:
 
-1. **Tienda web (e-commerce):** Home inmersivo, catálogo público conectado a `/api/products` y `/api/categories`, ficha de detalle, consultas por WhatsApp/formulario de contacto, carrito local en estado prototipo (sin checkout conectado a `/api/orders`) y gestión de productos/categorías para `admin` `[VERIFICADO: client/src/App.jsx, client/src/features/products/components/CatalogPage.jsx, client/src/features/cart/CartPage.jsx]`.
-2. **Punto de venta presencial (POS):** Vista `/ventas` (`SalesPage.jsx`) conectada a `POST /api/sales` y backend transaccional con `Sale`, `CashRegister` e `inventoryService`. Actualmente **no existe UI en el frontend para abrir/cerrar caja** (`CashRegister`) ni enlace visible en el menú hacia `/ventas` `[VERIFICADO: client/src/features/sales/components/SalesPage.jsx, client/src/layouts/Header.jsx:240-248, backend/src/services/saleService.js:107-118]`.
+1. **Tienda web (e-commerce):** Home inmersivo, catálogo público conectado a `/api/products` y `/api/categories`, ficha de detalle, consultas por WhatsApp/formulario de contacto, carrito conectado a `POST /api/orders` + consulta por WhatsApp y gestión de productos/categorías para `admin`/`manager` `[VERIFICADO: client/src/App.jsx, client/src/features/products/components/CatalogPage.jsx, client/src/features/cart/CartPage.jsx]`.
+2. **Punto de venta presencial (POS):** Vista `/ventas` (`SalesPage.jsx`, accesible desde `Header` para `employee`/`manager`/`admin`) conectada a `POST /api/sales` y con panel integrado de gestión de `CashRegister` (abrir, registrar gastos y cerrar caja con arqueo para `manager`/`admin`) `[VERIFICADO: client/src/features/sales/components/SalesPage.jsx, client/src/services/cashRegisterService.js, client/src/layouts/Header.jsx]`.
 
 ---
 
@@ -86,14 +86,14 @@ No existe `package.json` en la raíz; `backend/` y `client/` se gestionan de for
 | `Category` | `name` (unique), `image` | **Sin referencia formal desde `Product`** (`AUD-021b`) | Sí `[VERIFICADO: Category.js:3-26]` |
 | `Product` | `barcode` (unique), `name`, `shortDescription`, `description`, `price`, `stock`, `brand`, `supplier`, `category` (`String` libre), `features` (20 claves opcionales, 2 con tilde), `images[]` (`{ url, public_id }`, mínimo 1) | `← Order.products[]`, `← Sale.products[]` | Sí `[VERIFICADO: Product.js:3-95]` |
 | `Order` | `orderNumber` (unique), `client` (ref `Client`), `sale` (ref `Sale`?), `products[]` (snapshot), `subtotal`, `totalDiscount`, `total`, `status` (`pending`/`confirmed`/`preparing`/`ready`/`cancelled`/`delivered`), `payment` (`method`, `status`, `amount`) | `→ Client`, `→ Sale`, `→ Product` | No `[VERIFICADO: Order.js:3-117]` |
-| `Sale` | `invoiceNumber` (unique), `client` (ref `Client`?), `employee` (ref `Employee`), `order` (ref `Order`?), `products[]` (snapshot), `total`, `payments[]` (`cash`/`card`/`transfer`), `status` (`completed`/`cancelled`) | `→ Client`, `→ Employee`, `→ Order`, `→ Product` | No `[VERIFICADO: Sale.js:3-114]` *(no define `subtotal` ni `totalDiscount` — `AUD-031`)* |
+| `Sale` | `invoiceNumber` (unique), `client` (ref `Client`?), `employee` (ref `Employee`), `order` (ref `Order`?), `products[]` (snapshot), `subtotal`, `totalDiscount`, `total`, `payments[]` (`cash`/`card`/`transfer`), `change`, `status` (`completed`/`cancelled`) | `→ Client`, `→ Employee`, `→ Order`, `→ Product` | No `[VERIFICADO: Sale.js:3-132]` |
 | `CashRegister` | `date`, `openingAmount`, `closingAmount`, `status` (`open`/`closed`), `movements[]` (`type: sale|expense`, `amount`, `method`, `reference`, `createdAt`) | Independiente (vinculada por `reference: invoiceNumber`) | No `[VERIFICADO: CashRegister.js:3-63]` |
 
 **Seed automático al iniciar el backend:** `backend/server.js:40-85` inserta 5 categorías (`Outdoor`, `Living`, `Sofás`, `Comedor`, `Dormitorio`) si `Category.countDocuments() === 0` `[VERIFICADO]`.
 
 ---
 
-## 6. Referencia de API y cobertura real en Frontend (42 endpoints)
+## 6. Referencia de API y cobertura real en Frontend (47 endpoints)
 
 **Autenticación:** `protect` (`backend/src/middleware/authMiddleware.js:3-20`) verifica el JWT desde cookie `authToken` o header `Authorization: Bearer ...` sin consultar la BD (`AUD-007`). `authorizeRoles(...roles)` (`authorizeRoles.js:1-17`) valida `req.user.role`.
 **Formato de error:** unificado en Bloque P1 — el middleware central (`server.js:171`), `CategoryController` y `contactController` responden `{ message, error: message }` para compatibilidad con todos los consumidores (`AUD-002` resuelto).
@@ -126,13 +126,17 @@ No existe `package.json` en la raíz; `backend/` y `client/` se gestionan de for
 | | `PUT /api/clients/:id/{activate,deactivate,suspend}` | `protect`, `manager`/`admin` | No | 3 endpoints; falta `"blocked"` (`AUD-023`) |
 | **Employees** | `GET /` | `protect`, `employee`/`manager`/`admin` | Sí (`SalesPage.jsx`) | Protegida en Bloque P0 (`AUD-025` resuelto) |
 | | `GET /:id`, `POST /`, `PUT /:id`, `DELETE /:id`, `PUT /:id/{activate,deactivate,suspend}` | `protect`, `manager`/`admin` | No | Protegidas en Bloque P0 (`AUD-025` resuelto) |
-| **Orders** | `POST /api/orders` | `protect`, `client` | **No** | No descuenta stock; deriva `client` desde `req.user.id` (activo) y bloquea descuentos del body (`AUD-035` resuelto) |
-| | `POST /api/orders/:orderId/confirm` | `protect`, `manager`/`admin` | **No** | Transacción: verifica `Employee` activo (`AUD-035` resuelto), exige `payment.status === "paid"` (`AUD-034`), no toca caja (`AUD-033`) |
-| **Sales** | `POST /api/sales` | `protect`, `employee`/`manager`/`admin` | Sí (`SalesPage.jsx`) | Transacción: exige caja abierta, descuenta stock, crea `Sale`, registra movimientos brutos en caja (`AUD-037`, `AUD-038`); sin `GET` (`AUD-030`) |
-| **CashRegister** | `POST /api/cash-registers/open` | `protect`, `manager`/`admin` | **No** | 409 si ya hay una caja abierta |
-| | `GET /api/cash-registers/open` | `protect`, `employee`/`manager`/`admin` | **No** | Devuelve caja abierta o `null` |
-| | `POST /api/cash-registers/expense` | `protect`, `manager`/`admin` | **No** | Registra movimiento `type: "expense"` |
-| | `POST /api/cash-registers/close` | `protect`, `manager`/`admin` | **No** | Calcula `expectedAmount` (solo `cash`) y `difference` |
+| **Orders** | `GET /api/orders` | `protect`, `client`/`manager`/`admin` | No | `manager`/`admin` ven todos; `client` solo los propios (`AUD-030` parcial) |
+| | `GET /api/orders/:orderId` | `protect`, `client`/`manager`/`admin` | No | Valida propiedad si es `client` |
+| | `POST /api/orders` | `protect`, `client` | **Sí (`CartPage.jsx`)** | No descuenta stock; deriva `client` desde `req.user.id` (activo) y bloquea descuentos del body (`AUD-035`, `AUD-060`) |
+| | `PATCH /api/orders/:orderId/payment` | `protect`, `manager`/`admin` | No | Aprobación/actualización manual de `payment.status` (`paid`/`failed`/`refunded`, `AUD-034`) |
+| | `POST /api/orders/:orderId/confirm` | `protect`, `manager`/`admin` | No | Transacción: verifica `Employee` activo, exige `payment.status === "paid"`, e imputa a caja abierta si `payment.method === "cash"` (`AUD-033`) |
+| **Sales** | `GET /api/sales`, `GET /api/sales/:id` | `protect`, `employee`/`manager`/`admin` | No | Listado y detalle poblados (`AUD-030` parcial) |
+| | `POST /api/sales` | `protect`, `employee`/`manager`/`admin` | Sí (`SalesPage.jsx`) | Transacción: exige caja abierta, valida `nonCashPaid <= total`, calcula `change`, descuenta stock, guarda `Sale` y registra efectivo neto en caja (`AUD-037`, `AUD-038`) |
+| **CashRegister** | `POST /api/cash-registers/open` | `protect`, `manager`/`admin` | **Sí (`SalesPage.jsx`)** | 409 si ya hay una caja abierta |
+| | `GET /api/cash-registers/open` | `protect`, `employee`/`manager`/`admin` | **Sí (`SalesPage.jsx`)** | Devuelve caja abierta o `null` |
+| | `POST /api/cash-registers/expense` | `protect`, `manager`/`admin` | **Sí (`SalesPage.jsx`)** | Registra movimiento `type: "expense"` |
+| | `POST /api/cash-registers/close` | `protect`, `manager`/`admin` | **Sí (`SalesPage.jsx`)** | Calcula `expectedAmount` (solo `cash`) y `difference` |
 | **Contact** | `POST /api/contact/send` | Pública | Sí (`ContactPage.jsx`) | Recibe `{ name, message }` y envía email vía Gmail (`AUD-029`, `AUD-065`) |
 
 ---
@@ -145,12 +149,13 @@ No existe `package.json` en la raíz; `backend/` y `client/` se gestionan de for
 - **Descuento de stock atómico:** `inventoryService.decreaseStock` exige `session` transaccional y condición `stock: { $gte: quantity }` (`409` en caso de conflicto) `[VERIFICADO: inventoryService.js:211-268]`.
 - **Caja única abierta y requisito para POS:** `saleService.createSale` falla con `400` si no hay una `CashRegister` con `status: "open"` `[VERIFICADO: saleService.js:107-118]`.
 
+- **Vuelto y caja en POS (`AUD-037`, `AUD-038`):** los pagos no-efectivo (`card` + `transfer`) no pueden superar `total`; `change = max(0, totalPaid - total)` se descuenta del efectivo antes de imputar `CashRegister.movements` (efectivo neto) y se persiste en `Sale.change` `[VERIFICADO: saleService.js, Sale.js]`.
+- **Pedidos web y caja (`AUD-033`, `AUD-034`):** `PATCH /api/orders/:orderId/payment` permite a `manager`/`admin` aprobar pagos; `confirmOrder` exige caja abierta e imputa el movimiento en `CashRegister` solo cuando `payment.method === "cash"` `[VERIFICADO: orderService.js]`.
+
 ### Aspectos financieros / de negocio `[PENDIENTE DE CONFIRMAR]` (definidos para resolver más adelante)
-- Regla de cálculo de vuelto en pagos combinados y sobrepagos (`AUD-037`).
-- Registro neto vs. bruto en `CashRegister.movements` cuando hay vuelto, y si `confirmOrder` debe imputar a caja (`AUD-033`, `AUD-038`).
-- Mecanismo de aprobación de pagos para `Order` (`payment.status = "paid"`, `AUD-034`).
 - Jerarquía de permisos (`manager` sobre `admin` en `AUD-010`; `employee`/`manager` en `GET /api/clients/:id` en `AUD-022`).
 - Topología de despliegue (mismo dominio vs. dominios separados para cookie `sameSite: "strict"` `AUD-016` y lista final de `CORS_ORIGINS`).
+- Eventual anulación de ventas (`AUD-040`) y migración de `Product.category` a `ObjectId` (`AUD-021b`).
 
 ---
 

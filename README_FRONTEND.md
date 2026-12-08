@@ -17,12 +17,11 @@ Lo que el frontend **sí tiene conectado al backend hoy**:
 - **Alta y edición de productos (`/createProduct`, `/productos/editar/:id`):** `ProductForm.jsx` conectado a `POST/PUT /api/products` con carga drag-and-drop a Cloudinary.
 - **Autenticación (`/iniciar-sesion`):** `AuthProvider.jsx` alineado con cookies HTTP-only (`POST /api/users/login`, `GET /api/users/check-session`, `POST /api/users/logout` con `credentials: "include"`). No almacena JWT en `localStorage` desde `6d8a6ba`.
 - **Contacto (`/contacto`):** `ContactPage.jsx` conectado a `POST /api/contact/send` (`{ name, message }`) + enlace directo a WhatsApp.
-- **POS de ventas (`/ventas`):** `SalesPage.jsx` conectado a `GET /api/products`, `GET /api/employees`, `GET /api/clients` y `POST /api/sales` vía `API_BASE_URL`, con manejo de errores inline y tope de cantidad contra stock *(nota: link en `Header` actualmente comentado — `AUD-053`; fórmula de vuelto en pagos combinados y UI de caja pendientes para Bloque P2)*.
+- **POS de ventas y Caja (`/ventas`):** `SalesPage.jsx` (accesible desde `Header` para `employee`/`manager`/`admin`) conectado a `GET /api/products`, `GET /api/employees`, `GET /api/clients`, `POST /api/sales` y los 4 endpoints de `/api/cash-registers` vía `cashRegisterService.js` (panel integrado de apertura, gastos y cierre con arqueo para `manager`/`admin`, fórmula de vuelto alineada con backend y tope de cantidad contra stock).
+- **Carrito y checkout (`/carrito`):** `CartPage.jsx` conectado a `POST /api/orders` (para `role === "client"` autenticado) + botón de consulta por WhatsApp y vaciado de carrito; `CartProvider` valida `stock > 0` y `CartItem` protege imágenes faltantes.
 
 Lo que **sigue incompleto o en estado prototipo**:
-- **Carrito (`/carrito`):** persiste solo en `localStorage` (`CartProvider.jsx`), muestra texto placeholder `Lorem ipsum` (`CartPage.jsx:18-35`) y **no tiene checkout ni conexión a `/api/orders`** (`AUD-060`).
-- **Gestión de caja (`CashRegister`):** no existe ninguna pantalla para abrir/cerrar caja o cargar gastos, aunque `POST /api/sales` exige una caja abierta (`AUD-062`, `AUD-069`).
-- **Registro de clientes / perfiles / empleados / historial de pedidos y ventas:** sin pantallas implementadas (`26 / 42` endpoints del backend sin UI).
+- **Registro de clientes / perfiles / empleados / vistas de historial de pedidos y ventas:** sin pantallas implementadas (`26 / 47` endpoints del backend sin UI).
 - **Subcategorías y datos mock residuales:** `App.jsx` sigue importando `mockData.js` para inyectar `subcategories`/`shortDescription` sobre categorías de BD (y pasa `featuredProducts` como prop que los hijos ignoran — `AUD-048`, `AUD-055`). `CatalogSubCategoryFilters.jsx` está sin usar (`AUD-058`).
 
 ---
@@ -60,7 +59,7 @@ Lo que **sigue incompleto o en estado prototipo**:
 - `client/src/features/cart/` — `CartPage.jsx`, `CartItem.jsx`.
 - `client/src/features/sales/components/SalesPage.jsx` — Interfaz POS.
 - `client/src/features/users/admin/ProtectedRoute.jsx` — Guardia de ruta autenticada.
-- `client/src/services/` — `productService.js`, `categoryService.js`.
+- `client/src/services/` — `productService.js`, `categoryService.js`, `cashRegisterService.js`.
 - `client/src/utils/` — `formatters.js` (precios `ARS`), `mockData.js` (definiciones estáticas de categorías y datos mock heredados).
 - `client/src/styles/` — Hojas CSS globales por vista/componente (`App.css` en `src/` es residuo de Vite sin importar — `AUD-067`).
 

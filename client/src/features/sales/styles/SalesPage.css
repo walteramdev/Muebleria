@@ -1,54 +1,335 @@
 .sales-container {
-  padding: 1rem;
+  width: 100%;
   max-width: 1200px;
   margin: 0 auto;
+  padding: 8.5rem 1.25rem 3rem;
+  box-sizing: border-box;
+}
+
+.cash-register-panel {
+  border: 1px solid rgba(217, 179, 130, 0.45);
+  border-radius: 0.75rem;
+  padding: 1.15rem 1.25rem;
+  background: #fffaf4;
+  margin-bottom: 1.25rem;
+}
+
+.cash-register-header h3 {
+  margin: 0 0 0.35rem;
+}
+
+.cash-register-header p {
+  margin: 0;
+}
+
+.cash-badge {
+  display: inline-block;
+  padding: 0.15rem 0.6rem;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.cash-badge--open {
+  background: rgba(46, 125, 50, 0.14);
+  color: #2e7d32;
+}
+
+.cash-badge--closed {
+  background: rgba(201, 93, 78, 0.14);
+  color: #c95d4e;
+}
+
+.cash-actions-grid {
+  display: grid;
+  gap: 0.75rem;
+  margin-top: 0.85rem;
+}
+
+.cash-form-inline {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.cash-form-inline input,
+.cash-form-inline select {
+  flex: 1 1 160px;
+  padding: 0.5rem 0.65rem;
+  border: 1px solid #ccc;
+  border-radius: 0.5rem;
+  background: #fff;
+}
+
+.cash-form-inline button {
+  padding: 0.55rem 1rem;
+  border: none;
+  border-radius: 0.5rem;
+  background: #333;
+  color: #fff;
+  cursor: pointer;
+}
+
+.cash-form-inline button.btn-danger-outline {
+  background: #c95d4e;
+}
+
+.cash-form-inline button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.cash-close-summary {
+  margin-top: 0.75rem;
+  padding: 0.65rem 0.85rem;
+  border-radius: 0.5rem;
+  background: rgba(46, 125, 50, 0.08);
+  border: 1px solid rgba(46, 125, 50, 0.25);
+}
+
+.sales-banner {
+  margin: 0.5rem 0 0;
+  padding: 0.65rem 0.85rem;
+  border-radius: 0.5rem;
+  font-size: 0.92rem;
+}
+
+.sales-banner--error {
+  background: rgba(201, 93, 78, 0.12);
+  border-left: 4px solid #c95d4e;
+  color: #c95d4e;
+}
+
+.sales-banner--success {
+  background: rgba(46, 125, 50, 0.12);
+  border-left: 4px solid #2e7d32;
+  color: #2e7d32;
+}
+
+.sales-search-bar {
+  margin-bottom: 1.15rem;
+}
+
+.sales-search-bar input {
+  width: 100%;
+  padding: 0.65rem 0.9rem;
+  border: 1px solid #ccc;
+  border-radius: 0.55rem;
+  background: #fff;
+  box-sizing: border-box;
 }
 
 .sales-content {
   display: grid;
-  grid-template-columns: 1.4fr 1fr;
-  gap: 1rem;
+  grid-template-columns: 1.35fr 1fr;
+  gap: 1.5rem;
+  align-items: start;
 }
 
-.product-item,
-.cart-item,
-.payment-row {
-  border: 1px solid #ddd;
-  border-radius: 0.5rem;
-  padding: 0.75rem;
+.sales-products-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 0.9rem;
+}
+
+.sales-product-item {
+  border: 1px solid rgba(217, 179, 130, 0.45);
+  border-radius: 0.75rem;
+  padding: 0.95rem 1rem;
   background: #fff;
-  margin-bottom: 0.75rem;
+  cursor: pointer;
+  transition:
+    transform 0.15s ease,
+    box-shadow 0.15s ease,
+    border-color 0.15s ease;
 }
 
-.search-bar input,
-.cart input,
-.payment-row input,
-.cart select,
-.payment-row select {
+.sales-product-item:hover {
+  transform: translateY(-2px);
+  border-color: #a0522d;
+  box-shadow: 0 8px 20px rgba(45, 42, 38, 0.08);
+}
+
+.sales-product-item h4 {
+  margin: 0 0 0.4rem;
+  font-size: 1.05rem;
+}
+
+.sales-product-price {
+  margin: 0 0 0.25rem;
+  font-weight: 700;
+  color: #2d2a26;
+}
+
+.sales-cart-panel {
+  border: 1px solid rgba(217, 179, 130, 0.45);
+  border-radius: 0.75rem;
+  padding: 1.25rem;
+  background: #fff;
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  position: sticky;
+  top: 7.5rem;
+}
+
+.sales-cart-panel h3,
+.sales-cart-panel h4 {
+  margin: 0;
+}
+
+.sales-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.sales-field label {
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: #4a443f;
+}
+
+.sales-cart-panel input,
+.sales-cart-panel select {
   width: 100%;
-  padding: 0.5rem;
+  padding: 0.5rem 0.65rem;
   border: 1px solid #ccc;
   border-radius: 0.5rem;
+  background: #fff;
+  box-sizing: border-box;
+}
+
+.sales-cart-items {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.sales-cart-item {
+  display: grid;
+  grid-template-columns: 1fr 72px auto auto;
+  gap: 0.6rem;
+  align-items: center;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid #e6dfd5;
+  border-radius: 0.5rem;
+  background: #fffaf4;
+}
+
+.sales-cart-item__name {
+  font-weight: 600;
+  font-size: 0.92rem;
+}
+
+.sales-cart-item__subtotal {
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.sales-empty-msg {
+  margin: 0;
+  font-size: 0.9rem;
+  color: #776f68;
+}
+
+.sales-total-highlight {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.75rem 0;
+  border-top: 1px solid #ece5dc;
+  border-bottom: 1px solid #ece5dc;
+  font-size: 1.25rem;
+}
+
+.sales-payments-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.sales-payment-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.sales-icon-btn {
+  width: 34px;
+  height: 34px;
+  border: 1px solid rgba(201, 93, 78, 0.35);
+  border-radius: 0.45rem;
+  background: rgba(201, 93, 78, 0.08);
+  color: #c95d4e;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.sales-icon-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.sales-add-payment-btn {
+  align-self: flex-start;
+  padding: 0.45rem 0.85rem;
+  border: 1px solid #ccc;
+  border-radius: 0.5rem;
+  background: #f8f5f0;
+  color: #2d2a26;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.sales-summary-totals {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding: 0.7rem 0.85rem;
+  border-radius: 0.5rem;
+  background: #f8f5f0;
+}
+
+.sales-summary-totals > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.98rem;
 }
 
 .btn-confirm {
   display: inline-block;
   width: 100%;
-  padding: 0.75rem;
-  background: #333;
+  padding: 0.78rem;
+  background: #2d2a26;
   color: #fff;
   border: none;
-  border-radius: 0.5rem;
+  border-radius: 0.55rem;
+  font-weight: 600;
   cursor: pointer;
 }
 
 .btn-confirm:disabled {
-  opacity: 0.6;
+  opacity: 0.55;
   cursor: not-allowed;
 }
 
 @media (max-width: 960px) {
+  .sales-container {
+    padding-top: 7.5rem;
+  }
+
   .sales-content {
-    display: block;
+    grid-template-columns: 1fr;
+  }
+
+  .sales-cart-panel {
+    position: static;
   }
 }

@@ -1,4 +1,49 @@
-const { createOrder, confirmOrder } = require("../services/orderService");
+const {
+  createOrder,
+  confirmOrder,
+  getOrders,
+  getOrderById,
+  updateOrderPaymentStatus,
+} = require("../services/orderService");
+
+/**
+ * Listar pedidos (manager/admin: todos; client: propios).
+ */
+const getOrdersController = async (req, res, next) => {
+  try {
+    const orders = await getOrders({
+      userId: req.user?.id,
+      role: req.user?.role,
+    });
+
+    return res.status(200).json({
+      message: "Pedidos recuperados con éxito.",
+      orders,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * Obtener un pedido por ID.
+ */
+const getOrderByIdController = async (req, res, next) => {
+  try {
+    const order = await getOrderById({
+      orderId: req.params.orderId,
+      userId: req.user?.id,
+      role: req.user?.role,
+    });
+
+    return res.status(200).json({
+      message: "Pedido recuperado con éxito.",
+      order,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
 
 /**
  * Crear un pedido desde la web.
@@ -15,6 +60,25 @@ const createOrderController = async (req, res, next) => {
 
     return res.status(201).json({
       message: "Pedido creado correctamente.",
+      order,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * Actualizar estado de pago de un pedido (aprobación manual por staff).
+ */
+const updateOrderPaymentController = async (req, res, next) => {
+  try {
+    const { orderId } = req.params;
+    const { status } = req.body || {};
+
+    const order = await updateOrderPaymentStatus(orderId, status);
+
+    return res.status(200).json({
+      message: "Estado de pago actualizado correctamente.",
       order,
     });
   } catch (error) {
@@ -44,6 +108,9 @@ const confirmOrderController = async (req, res, next) => {
 };
 
 module.exports = {
+  getOrdersController,
+  getOrderByIdController,
   createOrderController,
+  updateOrderPaymentController,
   confirmOrderController,
 };

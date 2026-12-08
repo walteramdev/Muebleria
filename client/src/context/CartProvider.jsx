@@ -21,6 +21,10 @@ export const CartProvider = ({ children }) => {
   }, [cartItems]);
 
   const addItemToCart = (productToAdd) => {
+    if (!productToAdd || Number(productToAdd.stock) <= 0) {
+      return;
+    }
+
     setCartItems((prevItems) => {
       const existingItem = prevItems.find(
         (item) => item._id === productToAdd._id,

@@ -2,6 +2,7 @@ const mongoose = require("mongoose");
 const Order = require("../models/Order");
 const Client = require("../models/Client");
 const Employee = require("../models/Employee");
+const CashRegister = require("../models/CashRegister");
 // console.log("Order paths:", Object.keys(Order.schema.paths));
 // console.log(JSON.stringify(Order.schema.obj, null, 2));
 // console.log("ORDER SCHEMA:");
@@ -229,6 +230,25 @@ const confirmOrder = async (orderId, employeeId) => {
     }
 
     // ---------------------------------
+    // Verificar caja abierta si el pago es en efectivo
+    // ---------------------------------
+
+    let cashRegister = null;
+    if (order.payment.method === "cash") {
+      cashRegister = await CashRegister.findOne({ status: "open" }).session(
+        session,
+      );
+
+      if (!cashRegister) {
+        const error = new Error(
+          "No hay una caja abierta. Debe abrir una caja para confirmar pedidos en efectivo.",
+        );
+        error.status = 400;
+        throw error;
+      }
+    }
+
+    // ---------------------------------
     // Descontar stock
     // ---------------------------------
 
@@ -266,11 +286,24 @@ const confirmOrder = async (orderId, employeeId) => {
             },
           ],
 
+          change: 0,
+
           status: "completed",
         },
       ],
       { session },
     );
+
+    if (cashRegister) {
+      cashRegister.movements.push({
+        type: "sale",
+        amount: Number(order.total),
+        method: "cash",
+        reference: invoiceNumber,
+      });
+
+      await cashRegister.save({ session });
+    }
 
     // ---------------------------------
     // Actualizar Order
@@ -299,7 +332,92 @@ const confirmOrder = async (orderId, employeeId) => {
   }
 };
 
+const getOrders = async ({ userId, role }) => {
+  if (role === "manager" || role === "admin") {
+    return Order.find()
+      .sort({ createdAt: -1 })
+      .populate("client", "firstName lastName nationalId")
+      .populate("sale", "invoiceNumber total status");
+  }
+
+  const clientDoc = await Client.findOne({ user: userId, isDeleted: false });
+  if (!clientDoc) {
+    return [];
+  }
+
+  return Order.find({ client: clientDoc._id })
+    .sort({ createdAt: -1 })
+    .populate("client", "firstName lastName nationalId")
+    .populate("sale", "invoiceNumber total status");
+};
+
+const getOrderById = async ({ orderId, userId, role }) => {
+  if (!orderId || !mongoose.Types.ObjectId.isValid(orderId)) {
+    const error = new Error("ID de pedido inválido.");
+    error.status = 400;
+    throw error;
+  }
+
+  const order = await Order.findById(orderId)
+    .populate("client", "firstName lastName nationalId user")
+    .populate("sale", "invoiceNumber total status");
+
+  if (!order) {
+    const error = new Error("Pedido no encontrado.");
+    error.status = 404;
+    throw error;
+  }
+
+  if (role === "client" && String(order.client?.user) !== String(userId)) {
+    const error = new Error("No tenés permisos para ver este pedido.");
+    error.status = 403;
+    throw error;
+  }
+
+  return order;
+};
+
+const updateOrderPaymentStatus = async (orderId, paymentStatus) => {
+  if (!orderId || !mongoose.Types.ObjectId.isValid(orderId)) {
+    const error = new Error("ID de pedido inválido.");
+    error.status = 400;
+    throw error;
+  }
+
+  const allowedPaymentStatuses = ["paid", "failed", "refunded"];
+  if (!allowedPaymentStatuses.includes(paymentStatus)) {
+    const error = new Error(
+      "Estado de pago inválido. Valores permitidos: paid, failed, refunded.",
+    );
+    error.status = 400;
+    throw error;
+  }
+
+  const order = await Order.findById(orderId);
+  if (!order) {
+    const error = new Error("Pedido no encontrado.");
+    error.status = 404;
+    throw error;
+  }
+
+  if (order.status !== "pending") {
+    const error = new Error(
+      "Solo se puede actualizar el pago de pedidos pendientes.",
+    );
+    error.status = 400;
+    throw error;
+  }
+
+  order.payment.status = paymentStatus;
+  await order.save();
+
+  return order;
+};
+
 module.exports = {
   createOrder,
   confirmOrder,
+  getOrders,
+  getOrderById,
+  updateOrderPaymentStatus,
 };

@@ -81,6 +81,18 @@ const saleSchema = new mongoose.Schema(
       },
     ],
 
+    subtotal: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+
+    totalDiscount: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+
     total: {
       type: Number,
       required: true,
@@ -102,6 +114,12 @@ const saleSchema = new mongoose.Schema(
         },
       },
     ],
+
+    change: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
 
     status: {
       type: String,

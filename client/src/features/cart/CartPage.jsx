@@ -1,6 +1,11 @@
-import { useContext } from "react";
+import { useContext, useState } from "react";
+import { Link } from "react-router-dom";
 import { CartContext } from "../../context/CartContext";
+import { AuthContext } from "../../../auth/AuthContext";
+import { API_BASE_URL } from "../../config";
+import { formatPrice } from "../../utils/formatters";
 import CartItem from "./CartItem";
+import "../../styles/components/cart.css";
 
 const CartPage = () => {
   const {
@@ -9,49 +14,226 @@ const CartPage = () => {
     decreaseQuantity,
     updateQuantity,
     removeItemFromCart,
+    clearCart,
     totalPrice,
     totalItems,
   } = useContext(CartContext);
+  const { user, isAuthenticated } = useContext(AuthContext);
+
+  const [paymentMethod, setPaymentMethod] = useState("transfer");
+  const [submitting, setSubmitting] = useState(false);
+  const [orderError, setOrderError] = useState(null);
+  const [createdOrder, setCreatedOrder] = useState(null);
+
+  const canCreateWebOrder = isAuthenticated && user?.role === "client";
+
+  const generateWhatsAppUrl = () => {
+    const lines = cartItems.map(
+      (item) =>
+        `- ${item.name} x${item.quantity} (${formatPrice(Number(item.price || 0) * item.quantity)})`,
+    );
+    const text = `¡Hola! Quisiera consultar por los siguientes productos de mi carrito:\n${lines.join("\n")}\n\nTotal estimado: ${formatPrice(totalPrice)}`;
+    return `https://wa.me/5493804660709?text=${encodeURIComponent(text)}`;
+  };
+
+  const handleCheckout = async () => {
+    setOrderError(null);
+    setCreatedOrder(null);
+
+    if (cartItems.length === 0) return;
+
+    try {
+      setSubmitting(true);
+      const response = await fetch(`${API_BASE_URL}/orders`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          paymentMethod,
+          products: cartItems.map((item) => ({
+            product: item._id,
+            quantity: item.quantity,
+          })),
+        }),
+      });
+
+      const data = await response.json().catch(() => null);
+
+      if (!response.ok) {
+        throw new Error(
+          data?.message ||
+            data?.error ||
+            "No se pudo registrar el pedido. Intentá nuevamente.",
+        );
+      }
+
+      setCreatedOrder(data?.order || { orderNumber: "Generado" });
+      clearCart();
+    } catch (error) {
+      setOrderError(error.message || "Error al confirmar el pedido.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   return (
-    <>
-      <span>
-        Lorem, ipsum dolor sit amet consectetur adipisicing elit. Nobis
-        distinctio quis, accusamus, quos explicabo fuga ad ab hic sint
-        reiciendis odit pariatur necessitatibus iure id obcaecati ex consectetur
-        sit voluptatum.
-      </span>
-      <span>
-        Lorem, ipsum dolor sit amet consectetur adipisicing elit. Nobis
-        distinctio quis, accusamus, quos explicabo fuga ad ab hic sint
-        reiciendis odit pariatur necessitatibus iure id obcaecati ex consectetur
-        sit voluptatum.
-      </span>{" "}
-      <span>
-        Lorem, ipsum dolor sit amet consectetur adipisicing elit. Nobis
-        distinctio quis, accusamus, quos explicabo fuga ad ab hic sint
-        reiciendis odit pariatur necessitatibus iure id obcaecati ex consectetur
-        sit voluptatum.
-      </span>
-      <h1>Carrito</h1>
-      {cartItems.map((item) => (
-        <CartItem
-          key={item._id}
-          item={item}
-          increaseQuantity={increaseQuantity}
-          decreaseQuantity={decreaseQuantity}
-          updateQuantity={updateQuantity}
-          removeItemFromCart={removeItemFromCart}
-        />
-      ))}
-      <hr />
-      <h2>
-        Total de productos: <span>{totalItems}</span>
-      </h2>
-      <h2>
-        Total: <span>${totalPrice}</span>
-      </h2>
-    </>
+    <main
+      className="container"
+      style={{ paddingTop: "7rem", paddingBottom: "4rem", maxWidth: "1140px" }}
+    >
+      <div
+        style={{
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "center",
+          flexWrap: "wrap",
+          gap: "12px",
+        }}
+      >
+        <h1 style={{ fontFamily: "var(--font-display)", margin: 0 }}>
+          Tu carrito
+        </h1>
+        {cartItems.length > 0 && (
+          <button
+            type="button"
+            className="remove-link"
+            onClick={clearCart}
+            style={{ border: "none" }}
+          >
+            Vaciar carrito
+          </button>
+        )}
+      </div>
+
+      {createdOrder && (
+        <div
+          role="status"
+          style={{
+            marginTop: "20px",
+            padding: "16px 20px",
+            borderRadius: "12px",
+            background: "rgba(46, 125, 50, 0.12)",
+            borderLeft: "4px solid #2e7d32",
+            color: "#1b5e20",
+          }}
+        >
+          <strong>¡Pedido registrado con éxito!</strong> Número de pedido:{" "}
+          <code>{createdOrder.orderNumber}</code>. Estado del pago:{" "}
+          <strong>{createdOrder.payment?.status || "pending"}</strong>.
+        </div>
+      )}
+
+      {cartItems.length === 0 ? (
+        <section className="cart-empty" style={{ marginTop: "24px" }}>
+          <h2>Tu carrito está vacío</h2>
+          <p>Explorá nuestro catálogo para sumar muebles a tu selección.</p>
+          <Link to="/productos" className="btn-primary">
+            Ver catálogo
+          </Link>
+        </section>
+      ) : (
+        <div className="cart-layout">
+          <section className="cart-list">
+            {cartItems.map((item) => (
+              <CartItem
+                key={item._id}
+                item={item}
+                increaseQuantity={increaseQuantity}
+                decreaseQuantity={decreaseQuantity}
+                updateQuantity={updateQuantity}
+                removeItemFromCart={removeItemFromCart}
+              />
+            ))}
+          </section>
+
+          <aside className="cart-summary">
+            <h2>Resumen</h2>
+            <p>
+              Cantidad de piezas: <strong>{totalItems}</strong>
+            </p>
+            <p className="cart-summary__total">{formatPrice(totalPrice)}</p>
+
+            {canCreateWebOrder && (
+              <div style={{ marginBottom: "14px" }}>
+                <label
+                  htmlFor="cart-payment-method"
+                  style={{ display: "block", marginBottom: "6px", fontWeight: 600 }}
+                >
+                  Método de pago
+                </label>
+                <select
+                  id="cart-payment-method"
+                  value={paymentMethod}
+                  onChange={(e) => setPaymentMethod(e.target.value)}
+                  style={{
+                    width: "100%",
+                    padding: "10px",
+                    borderRadius: "10px",
+                    border: "1px solid rgba(217, 179, 130, 0.6)",
+                  }}
+                >
+                  <option value="transfer">Transferencia bancaria</option>
+                  <option value="card">Tarjeta</option>
+                  <option value="cash">Efectivo en local</option>
+                </select>
+              </div>
+            )}
+
+            {orderError && (
+              <div
+                role="alert"
+                style={{
+                  marginBottom: "12px",
+                  padding: "10px 12px",
+                  borderRadius: "8px",
+                  background: "rgba(201, 93, 78, 0.12)",
+                  borderLeft: "4px solid #c95d4e",
+                  color: "#c95d4e",
+                  fontSize: "0.9rem",
+                }}
+              >
+                {orderError}
+              </div>
+            )}
+
+            <div className="cart-summary__actions">
+              {canCreateWebOrder ? (
+                <button
+                  type="button"
+                  className="btn-primary"
+                  onClick={handleCheckout}
+                  disabled={submitting}
+                >
+                  {submitting ? "Registrando pedido..." : "Confirmar pedido"}
+                </button>
+              ) : !isAuthenticated ? (
+                <Link
+                  to="/iniciar-sesion"
+                  className="btn-primary"
+                  style={{ textAlign: "center" }}
+                >
+                  Iniciá sesión para confirmar pedido
+                </Link>
+              ) : (
+                <p style={{ margin: 0, fontSize: "0.9rem", color: "var(--color-ink-soft)" }}>
+                  Los pedidos web están habilitados para cuentas de cliente.
+                </p>
+              )}
+
+              <a
+                href={generateWhatsAppUrl()}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn-secondary"
+                style={{ textAlign: "center" }}
+              >
+                Consultar por WhatsApp
+              </a>
+            </div>
+          </aside>
+        </div>
+      )}
+    </main>
   );
 };
 

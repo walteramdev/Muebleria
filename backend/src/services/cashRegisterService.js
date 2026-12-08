@@ -1,5 +1,17 @@
 const CashRegister = require("../models/CashRegister");
 
+const parseRequiredNumber = (value) => {
+  if (
+    value === null ||
+    value === undefined ||
+    value === "" ||
+    typeof value === "boolean"
+  ) {
+    return NaN;
+  }
+  return Number(value);
+};
+
 /**
  * Abre una nueva caja.
  *
@@ -11,7 +23,7 @@ const openCashRegister = async (openingAmount) => {
   // Validar monto inicial
   // ---------------------------------
 
-  const amount = Number(openingAmount);
+  const amount = parseRequiredNumber(openingAmount);
 
   if (!Number.isFinite(amount) || amount < 0) {
     const error = new Error(
@@ -67,7 +79,7 @@ const getOpenCashRegister = async () => {
  * Registra un gasto en la caja abierta.
  */
 const addExpense = async ({ amount, method, reference = "" }) => {
-  const expenseAmount = Number(amount);
+  const expenseAmount = parseRequiredNumber(amount);
 
   // ---------------------------------
   // Validar monto
@@ -81,6 +93,19 @@ const addExpense = async ({ amount, method, reference = "" }) => {
     error.status = 400;
     throw error;
   }
+
+  if (
+    reference !== undefined &&
+    reference !== null &&
+    typeof reference !== "string"
+  ) {
+    const error = new Error("La referencia del gasto debe ser texto.");
+    error.status = 400;
+    throw error;
+  }
+
+  const normalizedReference =
+    typeof reference === "string" ? reference.trim() : "";
 
   // ---------------------------------
   // Validar método
@@ -120,7 +145,7 @@ const addExpense = async ({ amount, method, reference = "" }) => {
     type: "expense",
     amount: Number(expenseAmount.toFixed(2)),
     method,
-    reference: reference.trim(),
+    reference: normalizedReference,
   });
 
   await cashRegister.save();
@@ -139,7 +164,7 @@ const closeCashRegister = async (closingAmount) => {
   // Validar monto de cierre
   // ---------------------------------
 
-  const amount = Number(closingAmount);
+  const amount = parseRequiredNumber(closingAmount);
 
   if (!Number.isFinite(amount) || amount < 0) {
     const error = new Error(
