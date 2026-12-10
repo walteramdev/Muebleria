@@ -21,13 +21,14 @@ const Header = ({
   locationPathname = "",
 }) => {
   const [isProductsMenuOpen, setIsProductsMenuOpen] = useState(false);
-  const [isHeaderVisible, setIsHeaderVisible] = useState(true);
+  const [hiddenForPath, setHiddenForPath] = useState(null);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isMobileProductsOpen, setIsMobileProductsOpen] = useState(false);
-  const [headerHeight, setHeaderHeight] = useState(0);
   const headerRef = useRef(null);
   const closeProductsMenuTimeoutRef = useRef(null);
   const productsMenuRef = useRef(null);
+
+  const isHeaderVisible = hiddenForPath !== locationPathname;
 
   const { cartItems } = useContext(CartContext);
 
@@ -50,16 +51,16 @@ const Header = ({
       const currentScrollY = getScrollTop();
 
       if (currentScrollY <= 120) {
-        setIsHeaderVisible(true);
+        setHiddenForPath(null);
         lastScrollY = currentScrollY;
         return;
       }
 
       if (currentScrollY > lastScrollY + 8) {
-        setIsHeaderVisible(false);
+        setHiddenForPath(locationPathname);
         setIsProductsMenuOpen(false);
       } else if (currentScrollY < lastScrollY - 8) {
-        setIsHeaderVisible(true);
+        setHiddenForPath(null);
       }
 
       lastScrollY = currentScrollY;
@@ -77,7 +78,6 @@ const Header = ({
   useEffect(() => {
     const updateHeaderHeight = () => {
       const height = headerRef.current?.offsetHeight ?? 0;
-      setHeaderHeight(height);
       document.documentElement.style.setProperty(
         "--header-height",
         `${height}px`,
@@ -102,10 +102,6 @@ const Header = ({
       window.removeEventListener("resize", updateHeaderHeight);
     };
   }, []);
-
-  useEffect(() => {
-    setIsHeaderVisible(true);
-  }, [locationPathname]);
 
   useEffect(
     () => () => {
@@ -143,14 +139,6 @@ const Header = ({
     setIsProductsMenuOpen(false);
   };
 
-  const scheduleProductsMenuClose = () => {
-    clearProductsMenuCloseTimeout();
-    closeProductsMenuTimeoutRef.current = window.setTimeout(() => {
-      setIsProductsMenuOpen(false);
-      closeProductsMenuTimeoutRef.current = null;
-    }, 60);
-  };
-
   const closeMobileMenu = () => {
     setIsMobileMenuOpen(false);
     setIsMobileProductsOpen(false);
@@ -169,11 +157,6 @@ const Header = ({
       return;
     }
 
-    clearProductsMenuCloseTimeout();
-    setIsProductsMenuOpen(true);
-  };
-
-  const openProductsMenu = () => {
     clearProductsMenuCloseTimeout();
     setIsProductsMenuOpen(true);
   };
