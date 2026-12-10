@@ -4,12 +4,21 @@ import ProductGrid from "./ProductGrid";
 import CatalogPagination from "./CatalogPagination";
 import { getAllProducts } from "../../../services/productService";
 import { getCategories, createCategory, updateCategory, deleteCategory } from "../../../services/categoryService";
+import { CLOUDINARY_UPLOAD_PRESET, CLOUDINARY_UPLOAD_URL } from "../../../config";
+import {
+  getProductCategoryId,
+  getProductCategoryName,
+  matchesCategory,
+  matchesSubcategory,
+  normalizeCategorySubcategories,
+} from "../../../utils/categoryHelpers";
 import "../../../styles/catalog.css";
 
 const PRODUCTS_PER_PAGE = 6;
 
 const CatalogPage = ({
   categoryDefinitions = [],
+  categoriesError = null,
   selectedCategory = "Todos",
   selectedSubcategory = "",
   availableSubcategories = [],
@@ -29,6 +38,9 @@ const CatalogPage = ({
 
   const [showAddCategoryModal, setShowAddCategoryModal] = useState(false);
   const [categoryName, setCategoryName] = useState("");
+  const [categoryShortDescription, setCategoryShortDescription] = useState("");
+  const [categorySubcategories, setCategorySubcategories] = useState([]);
+  const [newCategorySubName, setNewCategorySubName] = useState("");
   const [categoryImage, setCategoryImage] = useState("");
   const [uploadingCategoryImg, setUploadingCategoryImg] = useState(false);
   const [categoryFormError, setCategoryFormError] = useState("");
@@ -38,6 +50,9 @@ const CatalogPage = ({
   const [showEditCategoryModal, setShowEditCategoryModal] = useState(false);
   const [editCategoryObj, setEditCategoryObj] = useState(null);
   const [editCategoryName, setEditCategoryName] = useState("");
+  const [editCategoryShortDescription, setEditCategoryShortDescription] = useState("");
+  const [editCategorySubcategories, setEditCategorySubcategories] = useState([]);
+  const [newEditCategorySubName, setNewEditCategorySubName] = useState("");
   const [editCategoryImage, setEditCategoryImage] = useState("");
   const [uploadingEditCategoryImg, setUploadingEditCategoryImg] = useState(false);
   const [editCategoryFormError, setEditCategoryFormError] = useState("");
@@ -74,6 +89,16 @@ const CatalogPage = ({
   };
 
   const uploadToCloudinary = async (file, isEdit = false) => {
+    if (!file || !file.type?.startsWith("image/")) {
+      const errorMsg = "Por favor, seleccioná un archivo de imagen válido.";
+      if (isEdit) {
+        setEditCategoryFormError(errorMsg);
+      } else {
+        setCategoryFormError(errorMsg);
+      }
+      return;
+    }
+
     try {
       if (isEdit) {
         setUploadingEditCategoryImg(true);
@@ -84,15 +109,12 @@ const CatalogPage = ({
       }
       const formData = new FormData();
       formData.append("file", file);
-      formData.append("upload_preset", "muebleria_unsigned");
+      formData.append("upload_preset", CLOUDINARY_UPLOAD_PRESET);
 
-      const response = await fetch(
-        "https://api.cloudinary.com/v1_1/dueakzjkm/image/upload",
-        {
-          method: "POST",
-          body: formData,
-        },
-      );
+      const response = await fetch(CLOUDINARY_UPLOAD_URL, {
+        method: "POST",
+        body: formData,
+      });
 
       if (!response.ok) {
         throw new Error(`Error en upload: ${response.statusText}`);
@@ -166,18 +188,31 @@ const CatalogPage = ({
 
     try {
       setCategoryFormError("");
+      const pendingSub = newCategorySubName.trim();
+      const subcategoriesPayload = [
+        ...categorySubcategories,
+        ...(pendingSub ? [{ name: pendingSub }] : []),
+      ]
+        .map((sub) => ({ name: sub.name.trim() }))
+        .filter((sub) => sub.name);
+
       const res = await createCategory({
         name: categoryName.trim(),
         image: categoryImage,
+        shortDescription: categoryShortDescription.trim(),
+        subcategories: subcategoriesPayload,
       });
 
       if (onCategoryAdded) {
-        onCategoryAdded(res.category);
+        await onCategoryAdded(res.category);
       }
 
       setCategoryFormSuccess(true);
       await loadCategories();
       setCategoryName("");
+      setCategoryShortDescription("");
+      setCategorySubcategories([]);
+      setNewCategorySubName("");
       setCategoryImage("");
       setTimeout(() => {
         setShowAddCategoryModal(false);
@@ -205,19 +240,78 @@ const CatalogPage = ({
 
     try {
       setEditCategoryFormError("");
+      const pendingSub = newEditCategorySubName.trim();
+      const subcategoriesPayload = [
+        ...editCategorySubcategories,
+        ...(pendingSub ? [{ name: pendingSub }] : []),
+      ]
+        .map((sub) => ({
+          ...(sub._id ? { _id: sub._id } : {}),
+          name: sub.name.trim(),
+        }))
+        .filter((sub) => sub.name);
+
       const res = await updateCategory(editCategoryObj._id, {
         name: editCategoryName.trim(),
         image: editCategoryImage,
+        shortDescription: editCategoryShortDescription.trim(),
+        subcategories: subcategoriesPayload,
       });
+
+      const updatedCategory = res.category;
+
+      // Sincronizar productos en memoria por _id de categoría (actualiza también subcategorías renombradas sin F5)
+      setProducts((prevProducts) =>
+        prevProducts.map((product) => {
+          const prodCatId = getProductCategoryId(product);
+          const prodCatName = getProductCategoryName(product);
+          const sameCategory =
+            (prodCatId && String(prodCatId) === String(updatedCategory._id)) ||
+            (!prodCatId &&
+              prodCatName.toLowerCase() === editCategoryObj.name.toLowerCase());
+
+          if (!sameCategory) return product;
+          return {
+            ...product,
+            category: updatedCategory,
+          };
+        }),
+      );
 
       setEditCategoryFormSuccess(true);
       await loadCategories();
       if (onCategoryUpdated) {
-        onCategoryUpdated(res.category);
+        await onCategoryUpdated(updatedCategory);
       }
 
-      if (selectedCategory.toLowerCase() === editCategoryObj.name.toLowerCase()) {
-        onCategorySelect(res.category.name);
+      const wasViewingEditedCategory =
+        selectedCategory.toLowerCase() === editCategoryObj.name.toLowerCase();
+
+      if (wasViewingEditedCategory) {
+        const categoryRenamed =
+          updatedCategory.name.toLowerCase() !== editCategoryObj.name.toLowerCase();
+
+        if (categoryRenamed) {
+          onCategorySelect(updatedCategory.name);
+        } else if (selectedSubcategory) {
+          const oldSubs = normalizeCategorySubcategories(
+            editCategoryObj.subcategories,
+          );
+          const newSubs = normalizeCategorySubcategories(
+            updatedCategory.subcategories,
+          );
+          const oldActiveSub = oldSubs.find(
+            (s) => s.name.toLowerCase() === selectedSubcategory.toLowerCase(),
+          );
+          if (oldActiveSub?._id) {
+            const renamedSub = newSubs.find((s) => s._id === oldActiveSub._id);
+            if (renamedSub && renamedSub.name !== selectedSubcategory) {
+              onSubcategorySelect(renamedSub.name);
+            } else if (!renamedSub) {
+              onSubcategorySelect("");
+            }
+          }
+        }
       }
 
       setTimeout(() => {
@@ -225,6 +319,9 @@ const CatalogPage = ({
         setEditCategoryFormSuccess(false);
         setEditCategoryObj(null);
         setEditCategoryName("");
+        setEditCategoryShortDescription("");
+        setEditCategorySubcategories([]);
+        setNewEditCategorySubName("");
         setEditCategoryImage("");
       }, 1500);
     } catch (err) {
@@ -355,12 +452,40 @@ const CatalogPage = ({
     ? PRODUCTS_PER_PAGE - 1
     : PRODUCTS_PER_PAGE;
 
+  const normalizedAvailableSubcategories = useMemo(
+    () => normalizeCategorySubcategories(availableSubcategories),
+    [availableSubcategories],
+  );
+
+  const selectedSubcategoryObj = useMemo(
+    () =>
+      normalizedAvailableSubcategories.find(
+        (sub) => sub.name.toLowerCase() === selectedSubcategory.toLowerCase(),
+      ) || null,
+    [normalizedAvailableSubcategories, selectedSubcategory],
+  );
+
   const filteredProducts = useMemo(() => {
     return products.filter((product) => {
-      if (selectedCategory === "Todos") return true;
-      return product.category?.toLowerCase() === selectedCategory.toLowerCase();
+      const categoryOk = matchesCategory(
+        product,
+        selectedCategoryDefinition,
+        selectedCategory,
+      );
+      if (!categoryOk) return false;
+      return matchesSubcategory(
+        product,
+        selectedSubcategoryObj,
+        selectedSubcategory,
+      );
     });
-  }, [products, selectedCategory]);
+  }, [
+    products,
+    selectedCategory,
+    selectedCategoryDefinition,
+    selectedSubcategoryObj,
+    selectedSubcategory,
+  ]);
 
   const remainingProducts = Math.max(0, filteredProducts.length - firstPageCapacity);
 
@@ -492,7 +617,89 @@ const CatalogPage = ({
         ref={productSectionRef}
       >
         <div className="catalog-collection-shell">
-          <CatalogCollectionHeader selectedCategory={selectedCategory} />
+          {categoriesError && (
+            <div
+              role="alert"
+              style={{
+                marginBottom: "16px",
+                padding: "12px 16px",
+                borderRadius: "8px",
+                background: "rgba(201, 93, 78, 0.12)",
+                borderLeft: "4px solid #C95D4E",
+                color: "#C95D4E",
+                fontSize: "0.95rem",
+              }}
+            >
+              {categoriesError}
+            </div>
+          )}
+
+          <CatalogCollectionHeader
+            selectedCategory={selectedCategory}
+            shortDescription={selectedCategoryDefinition?.shortDescription || ""}
+          />
+
+          {selectedCategory !== "Todos" &&
+            normalizedAvailableSubcategories.length > 0 && (
+              <div
+                className="catalog-subcategory-filters"
+                style={{
+                  display: "flex",
+                  flexWrap: "wrap",
+                  gap: "8px",
+                  margin: "12px 0 20px",
+                }}
+              >
+                <button
+                  type="button"
+                  onClick={() => onSubcategorySelect("")}
+                  style={{
+                    padding: "6px 14px",
+                    borderRadius: "999px",
+                    border: "1px solid rgba(139, 115, 96, 0.35)",
+                    background: !selectedSubcategory
+                      ? "var(--color-brown-primary, #3E2723)"
+                      : "transparent",
+                    color: !selectedSubcategory
+                      ? "#FFF8F2"
+                      : "var(--color-brown-primary, #3E2723)",
+                    fontWeight: 600,
+                    fontSize: "0.85rem",
+                    cursor: "pointer",
+                  }}
+                >
+                  Todas
+                </button>
+                {normalizedAvailableSubcategories.map((sub) => {
+                  const isActive =
+                    selectedSubcategory.toLowerCase() ===
+                    sub.name.toLowerCase();
+                  return (
+                    <button
+                      key={sub._id || sub.name}
+                      type="button"
+                      onClick={() => onSubcategorySelect(sub.name)}
+                      style={{
+                        padding: "6px 14px",
+                        borderRadius: "999px",
+                        border: "1px solid rgba(139, 115, 96, 0.35)",
+                        background: isActive
+                          ? "var(--color-brown-primary, #3E2723)"
+                          : "transparent",
+                        color: isActive
+                          ? "#FFF8F2"
+                          : "var(--color-brown-primary, #3E2723)",
+                        fontWeight: 600,
+                        fontSize: "0.85rem",
+                        cursor: "pointer",
+                      }}
+                    >
+                      {sub.name}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
 
           <ProductGrid
             products={paginatedProducts}
@@ -540,6 +747,8 @@ const CatalogPage = ({
               padding: "32px",
               maxWidth: "480px",
               width: "100%",
+              maxHeight: "90vh",
+              overflowY: "auto",
               boxShadow: "0 24px 48px rgba(33, 27, 24, 0.15)",
               fontFamily: "var(--font-sans, 'Outfit', sans-serif)",
             }}
@@ -600,6 +809,141 @@ const CatalogPage = ({
                     }}
                     required
                   />
+                </div>
+
+                <div className="form-group" style={{ marginBottom: "20px" }}>
+                  <label htmlFor="modalCategoryShortDesc" style={{ display: "block", marginBottom: "8px", fontWeight: "600", color: "var(--color-brown-primary, #3E2723)" }}>Descripción corta</label>
+                  <input
+                    type="text"
+                    id="modalCategoryShortDesc"
+                    value={categoryShortDescription}
+                    onChange={(e) => setCategoryShortDescription(e.target.value)}
+                    placeholder="Ej: Mesas y sillas pensadas para compartir."
+                    style={{
+                      width: "100%",
+                      padding: "12px 16px",
+                      borderRadius: "8px",
+                      border: "1px solid rgba(139, 115, 96, 0.3)",
+                      background: "#FFFBF8",
+                      fontSize: "1rem",
+                      color: "var(--color-brown-primary, #3E2723)",
+                    }}
+                  />
+                </div>
+
+                <div className="form-group" style={{ marginBottom: "20px" }}>
+                  <label htmlFor="modalCategorySubcategories" style={{ display: "block", marginBottom: "8px", fontWeight: "600", color: "var(--color-brown-primary, #3E2723)" }}>Subcategorías</label>
+                  {categorySubcategories.length > 0 && (
+                    <div style={{ display: "flex", flexDirection: "column", gap: "8px", marginBottom: "10px" }}>
+                      {categorySubcategories.map((sub, idx) => (
+                        <div key={idx} style={{ display: "flex", gap: "8px" }}>
+                          <input
+                            type="text"
+                            value={sub.name}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setCategorySubcategories((prev) =>
+                                prev.map((item, i) =>
+                                  i === idx ? { ...item, name: val } : item,
+                                ),
+                              );
+                            }}
+                            style={{
+                              flex: 1,
+                              padding: "8px 12px",
+                              borderRadius: "8px",
+                              border: "1px solid rgba(139, 115, 96, 0.3)",
+                              background: "#FFFBF8",
+                            }}
+                          />
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setCategorySubcategories((prev) =>
+                                prev.filter((_, i) => i !== idx),
+                              )
+                            }
+                            style={{
+                              padding: "0 12px",
+                              borderRadius: "8px",
+                              border: "1px solid rgba(201, 93, 78, 0.35)",
+                              background: "rgba(201, 93, 78, 0.08)",
+                              color: "#C95D4E",
+                              cursor: "pointer",
+                            }}
+                            aria-label="Quitar subcategoría"
+                          >
+                            ✕
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  <div style={{ display: "flex", gap: "8px" }}>
+                    <input
+                      type="text"
+                      id="modalCategorySubcategories"
+                      value={newCategorySubName}
+                      onChange={(e) => setNewCategorySubName(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          const trimmed = newCategorySubName.trim();
+                          if (
+                            trimmed &&
+                            !categorySubcategories.some(
+                              (s) => s.name.toLowerCase() === trimmed.toLowerCase(),
+                            )
+                          ) {
+                            setCategorySubcategories((prev) => [
+                              ...prev,
+                              { name: trimmed },
+                            ]);
+                            setNewCategorySubName("");
+                          }
+                        }
+                      }}
+                      placeholder="Ej: Mesas, Sillas..."
+                      style={{
+                        flex: 1,
+                        padding: "10px 14px",
+                        borderRadius: "8px",
+                        border: "1px solid rgba(139, 115, 96, 0.3)",
+                        background: "#FFFBF8",
+                        fontSize: "0.95rem",
+                        color: "var(--color-brown-primary, #3E2723)",
+                      }}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const trimmed = newCategorySubName.trim();
+                        if (
+                          trimmed &&
+                          !categorySubcategories.some(
+                            (s) => s.name.toLowerCase() === trimmed.toLowerCase(),
+                          )
+                        ) {
+                          setCategorySubcategories((prev) => [
+                            ...prev,
+                            { name: trimmed },
+                          ]);
+                          setNewCategorySubName("");
+                        }
+                      }}
+                      style={{
+                        padding: "0 14px",
+                        borderRadius: "8px",
+                        border: "1px solid rgba(139, 115, 96, 0.35)",
+                        background: "#FFFBF8",
+                        color: "var(--color-brown-primary, #3E2723)",
+                        fontWeight: 600,
+                        cursor: "pointer",
+                      }}
+                    >
+                      + Agregar
+                    </button>
+                  </div>
                 </div>
 
                 <div className="form-group" style={{ marginBottom: "24px" }}>
@@ -703,6 +1047,8 @@ const CatalogPage = ({
               padding: "32px",
               maxWidth: "480px",
               width: "100%",
+              maxHeight: "90vh",
+              overflowY: "auto",
               boxShadow: "0 24px 48px rgba(33, 27, 24, 0.15)",
               fontFamily: "var(--font-sans, 'Outfit', sans-serif)",
             }}
@@ -755,12 +1101,20 @@ const CatalogPage = ({
                       if (!selectedId) {
                         setEditCategoryObj(null);
                         setEditCategoryName("");
+                        setEditCategoryShortDescription("");
+                        setEditCategorySubcategories([]);
+                        setNewEditCategorySubName("");
                         setEditCategoryImage("");
                       } else {
                         const selectedObj = dbCategories.find(c => c._id === selectedId);
                         if (selectedObj) {
                           setEditCategoryObj(selectedObj);
                           setEditCategoryName(selectedObj.name);
+                          setEditCategoryShortDescription(selectedObj.shortDescription || "");
+                          setEditCategorySubcategories(
+                            normalizeCategorySubcategories(selectedObj.subcategories),
+                          );
+                          setNewEditCategorySubName("");
                           setEditCategoryImage(selectedObj.image || "");
                         }
                       }
@@ -806,6 +1160,141 @@ const CatalogPage = ({
                         }}
                         required
                       />
+                    </div>
+
+                    <div className="form-group" style={{ marginBottom: "20px" }}>
+                      <label htmlFor="modalEditCategoryShortDesc" style={{ display: "block", marginBottom: "8px", fontWeight: "600", color: "var(--color-brown-primary, #3E2723)" }}>Descripción corta</label>
+                      <input
+                        type="text"
+                        id="modalEditCategoryShortDesc"
+                        value={editCategoryShortDescription}
+                        onChange={(e) => setEditCategoryShortDescription(e.target.value)}
+                        placeholder="Ej: Mesas y sillas pensadas para compartir."
+                        style={{
+                          width: "100%",
+                          padding: "12px 16px",
+                          borderRadius: "8px",
+                          border: "1px solid rgba(139, 115, 96, 0.3)",
+                          background: "#FFFBF8",
+                          fontSize: "1rem",
+                          color: "var(--color-brown-primary, #3E2723)",
+                        }}
+                      />
+                    </div>
+
+                    <div className="form-group" style={{ marginBottom: "20px" }}>
+                      <label htmlFor="modalEditCategorySubcategories" style={{ display: "block", marginBottom: "8px", fontWeight: "600", color: "var(--color-brown-primary, #3E2723)" }}>Subcategorías (podés renombrarlas sin perder los productos)</label>
+                      {editCategorySubcategories.length > 0 && (
+                        <div style={{ display: "flex", flexDirection: "column", gap: "8px", marginBottom: "10px" }}>
+                          {editCategorySubcategories.map((sub, idx) => (
+                            <div key={sub._id || `new-${idx}`} style={{ display: "flex", gap: "8px" }}>
+                              <input
+                                type="text"
+                                value={sub.name}
+                                onChange={(e) => {
+                                  const val = e.target.value;
+                                  setEditCategorySubcategories((prev) =>
+                                    prev.map((item, i) =>
+                                      i === idx ? { ...item, name: val } : item,
+                                    ),
+                                  );
+                                }}
+                                style={{
+                                  flex: 1,
+                                  padding: "8px 12px",
+                                  borderRadius: "8px",
+                                  border: "1px solid rgba(139, 115, 96, 0.3)",
+                                  background: "#FFFBF8",
+                                }}
+                              />
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setEditCategorySubcategories((prev) =>
+                                    prev.filter((_, i) => i !== idx),
+                                  )
+                                }
+                                style={{
+                                  padding: "0 12px",
+                                  borderRadius: "8px",
+                                  border: "1px solid rgba(201, 93, 78, 0.35)",
+                                  background: "rgba(201, 93, 78, 0.08)",
+                                  color: "#C95D4E",
+                                  cursor: "pointer",
+                                }}
+                                aria-label="Quitar subcategoría"
+                              >
+                                ✕
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                      <div style={{ display: "flex", gap: "8px" }}>
+                        <input
+                          type="text"
+                          id="modalEditCategorySubcategories"
+                          value={newEditCategorySubName}
+                          onChange={(e) => setNewEditCategorySubName(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") {
+                              e.preventDefault();
+                              const trimmed = newEditCategorySubName.trim();
+                              if (
+                                trimmed &&
+                                !editCategorySubcategories.some(
+                                  (s) => s.name.toLowerCase() === trimmed.toLowerCase(),
+                                )
+                              ) {
+                                setEditCategorySubcategories((prev) => [
+                                  ...prev,
+                                  { _id: "", name: trimmed },
+                                ]);
+                                setNewEditCategorySubName("");
+                              }
+                            }
+                          }}
+                          placeholder="Nueva subcategoría..."
+                          style={{
+                            flex: 1,
+                            padding: "10px 14px",
+                            borderRadius: "8px",
+                            border: "1px solid rgba(139, 115, 96, 0.3)",
+                            background: "#FFFBF8",
+                            fontSize: "0.95rem",
+                            color: "var(--color-brown-primary, #3E2723)",
+                          }}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const trimmed = newEditCategorySubName.trim();
+                            if (
+                              trimmed &&
+                              !editCategorySubcategories.some(
+                                (s) => s.name.toLowerCase() === trimmed.toLowerCase(),
+                              )
+                            ) {
+                              setEditCategorySubcategories((prev) => [
+                                ...prev,
+                                { _id: "", name: trimmed },
+                              ]);
+                              setNewEditCategorySubName("");
+                            }
+                          }}
+                          style={{
+                            padding: "0 14px",
+                            borderRadius: "8px",
+                            border: "1px solid rgba(139, 115, 96, 0.35)",
+                            background: "#FFFBF8",
+                            color: "var(--color-brown-primary, #3E2723)",
+                            fontWeight: 600,
+                            cursor: "pointer",
+                          }}
+                        >
+                          + Agregar
+                        </button>
+                      </div>
                     </div>
 
                     <div className="form-group" style={{ marginBottom: "24px" }}>
@@ -939,6 +1428,8 @@ const CatalogPage = ({
               padding: "32px",
               maxWidth: "480px",
               width: "100%",
+              maxHeight: "90vh",
+              overflowY: "auto",
               boxShadow: "0 24px 48px rgba(33, 27, 24, 0.15)",
               fontFamily: "var(--font-sans, 'Outfit', sans-serif)",
             }}

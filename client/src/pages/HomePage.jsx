@@ -7,6 +7,7 @@ import FeaturedSection from "../components/home/FeaturedSection";
 import ManifestoSection from "../components/home/ManifestoSection";
 import { getAllProducts } from "../services/productService.js";
 import { formatPrice } from "../utils/formatters.js";
+import { matchesCategory } from "../utils/categoryHelpers.js";
 import "../styles/home.css";
 
 const sectionIds = [
@@ -34,39 +35,6 @@ const backgroundImages = {
   manifesto:
     "https://images.pexels.com/photos/2983198/pexels-photo-2983198.jpeg?auto=compress&cs=tinysrgb&w=1600",
 };
-
-const collectionCategories = [
-  {
-    name: "Outdoor",
-    fallbackImage:
-      "https://images.unsplash.com/photo-1540932239986-30128078f3c5?auto=format&fit=crop&w=800&q=80",
-    createdAt: "2026-05-25T00:00:00Z", // Menos de 2 semanas (Nueva)
-  },
-  {
-    name: "Living",
-    fallbackImage:
-      "https://images.unsplash.com/photo-1583847268964-b28dc8f51f92?auto=format&fit=crop&w=800&q=80",
-    createdAt: "2026-05-10T00:00:00Z", // Más de 2 semanas
-  },
-  {
-    name: "Sofás",
-    fallbackImage:
-      "https://images.unsplash.com/photo-1493663284031-b7e3aefcae8e?auto=format&fit=crop&w=800&q=80",
-    createdAt: "2026-05-10T00:00:00Z",
-  },
-  {
-    name: "Comedor",
-    fallbackImage:
-      "https://images.unsplash.com/photo-1577140917170-285929fb55b7?auto=format&fit=crop&w=800&q=80",
-    createdAt: "2026-05-10T00:00:00Z",
-  },
-  {
-    name: "Dormitorio",
-    fallbackImage:
-      "https://images.unsplash.com/photo-1616594039964-ae9021a400a0?auto=format&fit=crop&w=800&q=80",
-    createdAt: "2026-05-10T00:00:00Z",
-  },
-];
 
 const HomePage = ({
   categoryDefinitions = [],
@@ -114,8 +82,8 @@ const HomePage = ({
     () =>
       categoryDefinitions.map((category) => ({
         ...category,
-        featuredProduct: products.find(
-          (product) => product.category === category.name,
+        featuredProduct: products.find((product) =>
+          matchesCategory(product, category, category.name),
         ),
       })),
     [categoryDefinitions, products],
@@ -124,20 +92,19 @@ const HomePage = ({
   const collections = useMemo(() => {
     return categoryDefinitions.map((cat) => {
       const categoryData = categoryShowcase.find(
-        (item) => item.name.toLowerCase() === cat.name.toLowerCase(),
-      );
-      const fallbackCat = collectionCategories.find(
-        (c) => c.name.toLowerCase() === cat.name.toLowerCase(),
+        (item) =>
+          (item._id && cat._id && String(item._id) === String(cat._id)) ||
+          item.name.toLowerCase() === cat.name.toLowerCase(),
       );
       return {
-        id: cat.name,
+        id: cat._id || cat.name,
         name: cat.name,
+        shortDescription: cat.shortDescription || "",
         image:
           cat.image ||
-          categoryData?.featuredProduct?.imagenUrl ||
-          fallbackCat?.fallbackImage ||
-          "https://images.unsplash.com/photo-1540518614846-7eded433c457?auto=format&fit=crop&w=800&q=80",
-        createdAt: cat.createdAt || fallbackCat?.createdAt || null,
+          categoryData?.featuredProduct?.images?.[0]?.url ||
+          "",
+        createdAt: cat.createdAt || null,
       };
     });
   }, [categoryDefinitions, categoryShowcase]);

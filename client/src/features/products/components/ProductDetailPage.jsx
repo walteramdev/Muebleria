@@ -1,8 +1,12 @@
 import { useEffect, useState, useContext } from "react";
 import { useParams, useNavigate } from "react-router-dom";
-import { API_BASE_URL } from "../../../config";
+import { API_BASE_URL, getCloudinaryImageUrl } from "../../../config";
 import { getProductById } from "../../../services/productService";
 import { CartContext } from "../../../context/CartContext";
+import {
+  getProductCategoryName,
+  getProductSubcategoryName,
+} from "../../../utils/categoryHelpers";
 
 import "../../../styles/Product.css";
 import "../../../styles/detail.css";
@@ -49,16 +53,7 @@ const ProductDetailPage = ({ onBack = () => {}, currentUser = null }) => {
   };
 
   const getOptimizedImage = (imageData, size = 800) => {
-    // Maneja tanto objetos {public_id, url} como strings
-    const publicId =
-      typeof imageData === "object" ? imageData.public_id : imageData;
-
-    if (!publicId) {
-      console.warn("No public_id available for image optimization");
-      return "";
-    }
-
-    return `https://res.cloudinary.com/dueakzjkm/image/upload/w_${size},h_${size},c_fill,g_auto,f_auto,q_auto,b_white/${publicId}`;
+    return getCloudinaryImageUrl(imageData, size);
   };
 
   const formatPrice = (value) =>
@@ -238,7 +233,12 @@ const ProductDetailPage = ({ onBack = () => {}, currentUser = null }) => {
         </div>
 
         <div className="detail-content">
-          <p className="eyebrow">{product.category}</p>
+          <p className="eyebrow">
+            {getProductCategoryName(product)}
+            {getProductSubcategoryName(product)
+              ? ` · ${getProductSubcategoryName(product)}`
+              : ""}
+          </p>
           <h1>{product.name}</h1>
           <p className="detail-price">{formatPrice(product.price)}</p>
           <p className="detail-description">

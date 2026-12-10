@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { getProductCategoryName } from "../../utils/categoryHelpers";
 
 const FeaturedSection = ({
   sectionRef,
@@ -143,7 +144,7 @@ const FeaturedSection = ({
 
                           <div className="catalog-card__body">
                             <p className="product-card__category">
-                              {product.category}
+                              {getProductCategoryName(product)}
                             </p>
                             <h2>{product.name}</h2>
                             <p className="catalog-card__description">

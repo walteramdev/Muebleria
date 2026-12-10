@@ -1,3 +1,8 @@
+import {
+  getProductCategoryName,
+  getProductSubcategoryName,
+} from "../../../utils/categoryHelpers";
+
 const ProductCard = ({ product, onSelectProduct, currentUser = null }) => {
   const formatPrice = (value) =>
     new Intl.NumberFormat("es-AR", {
@@ -29,8 +34,12 @@ const ProductCard = ({ product, onSelectProduct, currentUser = null }) => {
       </div>
 
       <div className="catalog-card__body">
-        <p className="product-card__category">{product.category}</p>
-        <p className="catalog-card__subcategory">{product.subcategory}</p>
+        <p className="product-card__category">
+          {getProductCategoryName(product)}
+        </p>
+        <p className="catalog-card__subcategory">
+          {getProductSubcategoryName(product)}
+        </p>
         <h2>{product.name}</h2>
         <p className="catalog-card__description">
           {getCatalogSummary(product)}

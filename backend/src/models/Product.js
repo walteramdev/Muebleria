@@ -40,10 +40,16 @@ const productSchema = new mongoose.Schema(
       trim: true,
       // required: true,
     },
-    //modificar
     category: {
-      type: String,
-      trim: true,
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Category",
+      default: null,
+      index: true,
+    },
+    subcategory: {
+      type: mongoose.Schema.Types.ObjectId,
+      default: null,
+      index: true,
     },
     //revisar
     features: {

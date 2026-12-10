@@ -1,11 +1,9 @@
-import { React, useMemo, useContext, useEffect, useState, useCallback } from "react";
+import { useContext, useEffect, useState, useCallback } from "react";
 import {
-  BrowserRouter,
   Route,
   Routes,
   useLocation,
   useNavigate,
-  useParams,
   useSearchParams,
   Navigate,
 } from "react-router-dom";
@@ -21,17 +19,12 @@ import HomePage from "./pages/HomePage.jsx";
 import AboutPage from "./pages/AboutPage.jsx";
 import ContactPage from "./pages/ContactPage.jsx";
 import ProtectedRoute from "./features/users/admin/ProtectedRoute.jsx";
-import {
-  categoryDefinitions as staticCategoryDefinitions,
-  productTypes as staticProductTypes,
-  featuredProducts,
-} from "./utils/mockData.js";
 import LoginPage from "./pages/LoginPage.jsx";
 import { AuthProvider } from "../auth/AuthProvider.jsx";
 import { AuthContext } from "../auth/AuthContext.js";
 import { getCategories } from "./services/categoryService";
+import { normalizeCategorySubcategories } from "./utils/categoryHelpers";
 
-import { CartContext } from "./context/CartContext.js";
 import { CartProvider } from "./context/CartProvider.jsx";
 
 const ScrollToTop = () => {
@@ -56,9 +49,7 @@ const ScrollToTop = () => {
 
 const ProductDetailRoute = () => {
   const navigate = useNavigate();
-  const { id } = useParams();
   const { user } = useContext(AuthContext);
-  const product = featuredProducts.find((item) => item._id === id);
 
   const handleBack = () => {
     const backPath = sessionStorage.getItem("productDetailBackPath");
@@ -76,19 +67,14 @@ const ProductDetailRoute = () => {
     }
   };
 
-  return (
-    <ProductDetailPage
-      product={product}
-      onBack={handleBack}
-      currentUser={user}
-    />
-  );
+  return <ProductDetailPage onBack={handleBack} currentUser={user} />;
 };
 
 const CatalogRoute = ({
   currentUser,
   categoryDefinitions,
   productTypes,
+  categoriesError,
   onCategoryAdded,
   onCategoryUpdated,
   onCategoryDeleted,
@@ -97,20 +83,6 @@ const CatalogRoute = ({
   const [searchParams] = useSearchParams();
   const selectedCategory = searchParams.get("categoria") || "Todos";
   const selectedSubcategory = searchParams.get("subcategoria") || "";
-
-  const visibleProducts = useMemo(() => {
-    return featuredProducts.filter((item) => {
-      const categoryMatches =
-        selectedCategory === "Todos" ||
-        item.category.toLowerCase() === selectedCategory.toLowerCase();
-
-      const subcategoryMatches =
-        !selectedSubcategory ||
-        item.subcategory.toLowerCase() === selectedSubcategory.toLowerCase();
-
-      return categoryMatches && subcategoryMatches;
-    });
-  }, [selectedCategory, selectedSubcategory]);
 
   const selectedCategoryDefinition = categoryDefinitions.find(
     (category) =>
@@ -155,7 +127,7 @@ const CatalogRoute = ({
     <CatalogPage
       currentUser={currentUser}
       categoryDefinitions={categoryDefinitions}
-      products={visibleProducts}
+      categoriesError={categoriesError}
       selectedCategory={selectedCategory}
       selectedSubcategory={selectedSubcategory}
       availableSubcategories={availableSubcategories}
@@ -177,50 +149,43 @@ const CatalogRoute = ({
   );
 };
 
-// function AppContent() {}
-
 function AppContent() {
-  const { user, logout, login } = useContext(AuthContext);
+  const { user, loading: authLoading, logout, login } = useContext(AuthContext);
   const navigate = useNavigate();
   const location = useLocation();
 
-  const [categoryDefinitionsState, setCategoryDefinitionsState] = useState(
-    staticCategoryDefinitions,
-  );
-  const [productTypesState, setProductTypesState] =
-    useState(staticProductTypes);
+  const [categoryDefinitionsState, setCategoryDefinitionsState] = useState([]);
+  const [productTypesState, setProductTypesState] = useState([]);
+  const [categoriesError, setCategoriesError] = useState(null);
 
   const fetchMergedCategories = useCallback(async () => {
-    try {
-      const data = await getCategories();
-      if (data && Array.isArray(data.categories)) {
-        return data.categories.map((dbCat) => {
-          const staticMatch = staticCategoryDefinitions.find(
-            (s) => s.name.toLowerCase() === dbCat.name.toLowerCase(),
-          );
-          return {
-            _id: dbCat._id,
-            name: dbCat.name,
-            image: dbCat.image || staticMatch?.image || "",
-            createdAt: dbCat.createdAt,
-            shortDescription:
-              staticMatch?.shortDescription ||
-              "Muebles de excelente diseño y calidad.",
-            subcategories: staticMatch?.subcategories || [],
-          };
-        });
-      }
-    } catch (err) {
-      console.error("Error al cargar categorías dinámicas:", err);
+    const data = await getCategories();
+    if (data && Array.isArray(data.categories)) {
+      return data.categories.map((dbCat) => ({
+        _id: dbCat._id,
+        name: dbCat.name,
+        image: dbCat.image || "",
+        createdAt: dbCat.createdAt,
+        shortDescription: dbCat.shortDescription || "",
+        subcategories: normalizeCategorySubcategories(dbCat.subcategories),
+      }));
     }
-    return null;
+    return [];
   }, []);
 
   const refreshCategories = useCallback(async () => {
-    const merged = await fetchMergedCategories();
-    if (merged) {
-      setCategoryDefinitionsState(merged);
-      setProductTypesState(merged.map((c) => c.name));
+    try {
+      const loaded = await fetchMergedCategories();
+      setCategoryDefinitionsState(loaded);
+      setProductTypesState(loaded.map((c) => c.name));
+      setCategoriesError(null);
+      return loaded;
+    } catch (err) {
+      console.error("Error al cargar categorías dinámicas:", err);
+      setCategoriesError(
+        err.message || "No se pudieron cargar las categorías desde el servidor.",
+      );
+      return null;
     }
   }, [fetchMergedCategories]);
 
@@ -228,10 +193,23 @@ function AppContent() {
     let isMounted = true;
 
     const loadInitialCategories = async () => {
-      const merged = await fetchMergedCategories();
-      if (isMounted && merged) {
-        setCategoryDefinitionsState(merged);
-        setProductTypesState(merged.map((c) => c.name));
+      try {
+        const loaded = await fetchMergedCategories();
+        if (isMounted) {
+          setCategoryDefinitionsState(loaded);
+          setProductTypesState(loaded.map((c) => c.name));
+          setCategoriesError(null);
+        }
+      } catch (err) {
+        console.error("Error al cargar categorías dinámicas:", err);
+        if (isMounted) {
+          setCategoryDefinitionsState([]);
+          setProductTypesState([]);
+          setCategoriesError(
+            err.message ||
+              "No se pudieron cargar las categorías desde el servidor.",
+          );
+        }
       }
     };
 
@@ -322,7 +300,6 @@ function AppContent() {
           element={
             <HomePage
               categoryDefinitions={categoryDefinitionsState}
-              products={featuredProducts}
               isLoading={false}
               error={null}
               onSelectProduct={handleSelectProduct}
@@ -356,6 +333,7 @@ function AppContent() {
               currentUser={user}
               categoryDefinitions={categoryDefinitionsState}
               productTypes={productTypesState}
+              categoriesError={categoriesError}
               onCategoryAdded={refreshCategories}
               onCategoryUpdated={refreshCategories}
               onCategoryDeleted={refreshCategories}
@@ -377,7 +355,7 @@ function AppContent() {
         <Route
           path="/iniciar-sesion"
           element={
-            user ? (
+            authLoading ? null : user ? (
               <Navigate to="/" replace />
             ) : (
               <LoginPage onLoginSuccess={onLoginSuccess} />

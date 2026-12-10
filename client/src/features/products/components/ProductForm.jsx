@@ -1,9 +1,18 @@
 import React, { useState, useEffect, useRef } from "react";
 import { useNavigate, useParams, Link } from "react-router-dom";
-import { API_BASE_URL } from "../../../config";
+import {
+  API_BASE_URL,
+  CLOUDINARY_UPLOAD_PRESET,
+  CLOUDINARY_UPLOAD_URL,
+} from "../../../config";
 import "../../../styles/admin.css";
 import "../../../styles/Product.css";
 import { getCategories } from "../../../services/categoryService";
+import {
+  getProductCategoryId,
+  getProductSubcategoryId,
+  normalizeCategorySubcategories,
+} from "../../../utils/categoryHelpers";
 
 const AVAILABLE_FEATURES = [
   { value: "medidas", label: "Medidas" },
@@ -35,6 +44,7 @@ function ProductForm() {
   const fileInputRef = useRef(null);
 
   const [categoryOptions, setCategoryOptions] = useState([]);
+  const [categoriesError, setCategoriesError] = useState(null);
   const [formData, setFormData] = useState({
     barcode: "",
     name: "",
@@ -45,6 +55,7 @@ function ProductForm() {
     brand: "",
     supplier: "",
     category: "",
+    subcategory: "",
   });
   const [images, setImages] = useState([]);
   const [uploading, setUploading] = useState(false);
@@ -60,10 +71,14 @@ function ProductForm() {
     const loadCategories = async () => {
       try {
         const data = await getCategories();
-        setCategoryOptions(data.categories.map((c) => c.name));
+        setCategoryOptions(Array.isArray(data?.categories) ? data.categories : []);
+        setCategoriesError(null);
       } catch (err) {
         console.error("Error al cargar categorías en el formulario:", err);
-        setCategoryOptions(["Living", "Comedor", "Dormitorio"]);
+        setCategoryOptions([]);
+        setCategoriesError(
+          err.message || "No se pudieron cargar las categorías desde el servidor.",
+        );
       }
     };
     loadCategories();
@@ -83,15 +98,12 @@ function ProductForm() {
     try {
       const formData = new FormData();
       formData.append("file", file);
-      formData.append("upload_preset", "muebleria_unsigned");
+      formData.append("upload_preset", CLOUDINARY_UPLOAD_PRESET);
 
-      const response = await fetch(
-        "https://api.cloudinary.com/v1_1/dueakzjkm/image/upload",
-        {
-          method: "POST",
-          body: formData,
-        },
-      );
+      const response = await fetch(CLOUDINARY_UPLOAD_URL, {
+        method: "POST",
+        body: formData,
+      });
 
       if (!response.ok) {
         throw new Error(`Error en upload: ${response.statusText}`);
@@ -163,6 +175,7 @@ function ProductForm() {
     setFormData((prev) => ({
       ...prev,
       [name]: value,
+      ...(name === "category" ? { subcategory: "" } : {}),
     }));
     if (fieldErrors[name]) {
       setFieldErrors((prev) => {
@@ -230,7 +243,10 @@ function ProductForm() {
             stock: product.stock ?? "",
             brand: product.brand || "",
             supplier: product.supplier || "",
-            category: product.category || "",
+            category:
+              getProductCategoryId(product) ||
+              (typeof product.category === "string" ? product.category : ""),
+            subcategory: getProductSubcategoryId(product),
           },
           features: product.features || {},
           images: product.images || [],
@@ -714,6 +730,20 @@ function ProductForm() {
                   Completar campo
                 </span>
               )}
+              {categoriesError && (
+                <span
+                  className="field-error-msg"
+                  style={{
+                    color: "var(--color-rose, #C95D4E)",
+                    fontSize: "0.8rem",
+                    fontWeight: "600",
+                    marginBottom: "4px",
+                    display: "block",
+                  }}
+                >
+                  {categoriesError}
+                </span>
+              )}
               <select
                 id="category"
                 name="category"
@@ -722,12 +752,40 @@ function ProductForm() {
               >
                 <option value="">Seleccionar categoría</option>
                 {categoryOptions.map((category) => (
-                  <option key={category} value={category}>
-                    {category}
+                  <option key={category._id} value={category._id}>
+                    {category.name}
                   </option>
                 ))}
               </select>
             </div>
+
+            {(() => {
+              const activeCat = categoryOptions.find(
+                (c) => String(c._id) === String(formData.category),
+              );
+              const subOptions = normalizeCategorySubcategories(
+                activeCat?.subcategories,
+              );
+              if (subOptions.length === 0) return null;
+              return (
+                <div className="form-group">
+                  <label htmlFor="subcategory">Subcategoría (Opcional)</label>
+                  <select
+                    id="subcategory"
+                    name="subcategory"
+                    value={formData.subcategory}
+                    onChange={handleChange}
+                  >
+                    <option value="">Sin subcategoría</option>
+                    {subOptions.map((sub) => (
+                      <option key={sub._id || sub.name} value={sub._id}>
+                        {sub.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              );
+            })()}
 
             <div className="form-group" id="images-dropzone-group">
               <label>

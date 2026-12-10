@@ -1,5 +1,10 @@
 const mongoose = require("mongoose");
 const Product = require("../models/Product");
+const Category = require("../models/Category");
+
+const CATEGORY_POPULATE_FIELDS = "name image shortDescription subcategories";
+
+const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 const ALLOWED_PRODUCT_FIELDS = [
   "barcode",
@@ -11,6 +16,7 @@ const ALLOWED_PRODUCT_FIELDS = [
   "brand",
   "supplier",
   "category",
+  "subcategory",
   "features",
   "images",
 ];
@@ -33,16 +39,101 @@ const pickProductFields = (body) => {
   return data;
 };
 
+const resolveActiveCategory = async (categoryInput) => {
+  if (categoryInput === null || categoryInput === "") {
+    return null;
+  }
+
+  // Si llega un objeto poblado {_id}, extraer el _id
+  const rawValue =
+    typeof categoryInput === "object" && categoryInput._id
+      ? categoryInput._id
+      : categoryInput;
+
+  if (mongoose.Types.ObjectId.isValid(rawValue)) {
+    const byId = await Category.findOne({
+      _id: rawValue,
+      isDeleted: { $ne: true },
+    });
+    if (byId) {
+      return byId;
+    }
+  }
+
+  if (typeof rawValue === "string" && rawValue.trim()) {
+    const trimmed = rawValue.trim();
+    const byName = await Category.findOne({
+      name: { $regex: new RegExp(`^${escapeRegex(trimmed)}$`, "i") },
+      isDeleted: { $ne: true },
+    });
+    if (byName) {
+      return byName;
+    }
+  }
+
+  const error = new Error("La categoría especificada no existe o está eliminada.");
+  error.status = 400;
+  throw error;
+};
+
+const resolveSubcategory = (subcategoryInput, categoryDoc) => {
+  if (
+    subcategoryInput === undefined ||
+    subcategoryInput === null ||
+    subcategoryInput === ""
+  ) {
+    return null;
+  }
+
+  const rawValue =
+    typeof subcategoryInput === "object" && subcategoryInput._id
+      ? subcategoryInput._id
+      : subcategoryInput;
+
+  const allowedSubcategories = Array.isArray(categoryDoc?.subcategories)
+    ? categoryDoc.subcategories
+    : [];
+
+  if (allowedSubcategories.length === 0) {
+    const error = new Error(
+      `La categoría "${categoryDoc?.name || ""}" no tiene subcategorías configuradas.`,
+    );
+    error.status = 400;
+    throw error;
+  }
+
+  if (mongoose.Types.ObjectId.isValid(rawValue)) {
+    const byId = allowedSubcategories.find(
+      (sub) => sub?._id && String(sub._id) === String(rawValue),
+    );
+    if (byId) {
+      return byId._id;
+    }
+  }
+
+  if (typeof rawValue === "string" && rawValue.trim()) {
+    const trimmed = rawValue.trim().toLowerCase();
+    const byName = allowedSubcategories.find(
+      (sub) => typeof sub?.name === "string" && sub.name.toLowerCase() === trimmed,
+    );
+    if (byName) {
+      return byName._id;
+    }
+  }
+
+  const error = new Error(
+    `La subcategoría especificada no pertenece a la categoría "${categoryDoc?.name || ""}".`,
+  );
+  error.status = 400;
+  throw error;
+};
+
 const createProduct = async (req, res, next) => {
   try {
     const productData = pickProductFields(req.body);
 
-    // Log de datos recibidos
-    console.log("📨 Datos recibidos:", JSON.stringify(productData, null, 2));
-
     // Validar que hay imágenes
     if (!productData.images || !Array.isArray(productData.images)) {
-      console.warn("⚠️ No hay imágenes o no es array");
       return res.status(400).json({
         message: "Debe haber al menos una imagen.",
         details: "Las imágenes deben ser un array",
@@ -50,7 +141,6 @@ const createProduct = async (req, res, next) => {
     }
 
     if (productData.images.length === 0) {
-      console.warn("⚠️ Array de imágenes vacío");
       return res.status(400).json({
         message: "Debe haber al menos una imagen.",
         details: "El array de imágenes está vacío",
@@ -67,7 +157,6 @@ const createProduct = async (req, res, next) => {
     );
 
     if (invalidImages.length > 0) {
-      console.warn("⚠️ Imágenes con estructura inválida:", invalidImages);
       return res.status(400).json({
         message: "Las imágenes deben tener formato válido (url y public_id).",
         details: "Cada imagen debe tener: url (string) y public_id (string)",
@@ -75,13 +164,29 @@ const createProduct = async (req, res, next) => {
       });
     }
 
-    console.log("✅ Validación de imágenes OK");
-    const product = await Product.create(productData);
+    let resolvedCategory = null;
+    if (productData.category !== undefined) {
+      resolvedCategory = await resolveActiveCategory(productData.category);
+      productData.category = resolvedCategory ? resolvedCategory._id : null;
+    }
 
-    console.log("✅ Producto creado:", product._id);
+    if (productData.subcategory !== undefined) {
+      productData.subcategory = resolveSubcategory(
+        productData.subcategory,
+        resolvedCategory,
+      );
+    }
+
+    const createdProduct = await Product.create(productData);
+    const product = await Product.findById(createdProduct._id).populate(
+      "category",
+      CATEGORY_POPULATE_FIELDS,
+    );
+
     res.status(201).json({
+      message: "Producto creado con éxito.",
       mensaje: "Producto creado con éxito.",
-      product,
+      product: product || createdProduct,
     });
   } catch (error) {
     console.error("❌ Error en createProduct:", error.message);
@@ -93,7 +198,6 @@ const createProduct = async (req, res, next) => {
       });
     }
 
-    // Error de validación de MongoDB
     if (error.name === "ValidationError") {
       const messages = Object.entries(error.errors).map(
         ([field, err]) => `${field}: ${err.message}`,
@@ -111,6 +215,12 @@ const createProduct = async (req, res, next) => {
 const updateProduct = async (req, res, next) => {
   try {
     const idProduct = req.params.id;
+    if (!mongoose.Types.ObjectId.isValid(idProduct)) {
+      const error = new Error("ID de producto inválido.");
+      error.status = 400;
+      return next(error);
+    }
+
     const updateData = pickProductFields(req.body);
 
     if (Object.keys(updateData).length === 0) {
@@ -119,11 +229,30 @@ const updateProduct = async (req, res, next) => {
       });
     }
 
+    let resolvedCategory = null;
+    if (updateData.category !== undefined) {
+      resolvedCategory = await resolveActiveCategory(updateData.category);
+      updateData.category = resolvedCategory ? resolvedCategory._id : null;
+    } else if (updateData.subcategory !== undefined) {
+      const currentProduct = await Product.findOne({
+        _id: idProduct,
+        isDeleted: false,
+      }).populate("category", CATEGORY_POPULATE_FIELDS);
+      resolvedCategory = currentProduct?.category || null;
+    }
+
+    if (updateData.subcategory !== undefined) {
+      updateData.subcategory = resolveSubcategory(
+        updateData.subcategory,
+        resolvedCategory,
+      );
+    }
+
     const updatedProduct = await Product.findOneAndUpdate(
       { _id: idProduct, isDeleted: false },
       updateData,
       { returnDocument: "after", runValidators: true },
-    );
+    ).populate("category", CATEGORY_POPULATE_FIELDS);
 
     if (!updatedProduct) {
       const error = new Error("Producto no encontrado para actualizar.");
@@ -188,7 +317,10 @@ const deleteProduct = async (req, res, next) => {
 
 const getProducts = async (req, res, next) => {
   try {
-    const products = await Product.find({ isDeleted: false });
+    const products = await Product.find({ isDeleted: false }).populate(
+      "category",
+      CATEGORY_POPULATE_FIELDS,
+    );
     res
       .status(200)
       .json({ message: "Productos recuperados con éxito.", products });
@@ -197,6 +329,7 @@ const getProducts = async (req, res, next) => {
     next(error);
   }
 };
+
 const getProductById = async (req, res, next) => {
   try {
     const { id } = req.params;
@@ -209,7 +342,7 @@ const getProductById = async (req, res, next) => {
     const product = await Product.findOne({
       _id: id,
       isDeleted: false,
-    });
+    }).populate("category", CATEGORY_POPULATE_FIELDS);
 
     if (!product) {
       const error = new Error("Producto no encontrado.");
