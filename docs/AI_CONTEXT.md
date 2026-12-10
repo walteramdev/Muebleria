@@ -82,34 +82,37 @@ No existe `package.json` en la raíz; `backend/` y `client/` se gestionan de for
 
 | Modelo | Campos clave | Relaciones | Soft Delete |
 |---|---|---|---|
-| `User` | `username` (unique), `email` (unique, sin `lowercase`), `password` (`select: false`), `role` (`client`/`employee`/`manager`/`admin`), `isActive` | Raíz 1:1 de `Client` y `Employee` | Sí (`isDeleted`, `deletedAt`) `[VERIFICADO: User.js:3-37]` |
+| `User` | `username` (unique), `email` (unique, `lowercase: true`), `password` (`select: false`), `role` (`client`/`employee`/`manager`/`admin`), `isActive` | Raíz 1:1 de `Client` y `Employee` | Sí (`isDeleted`, `deletedAt`) `[VERIFICADO: User.js:3-40]` |
 | `Client` | `user` (ref `User`, unique), `nationalId` (unique, 4–9), `firstName`, `lastName`, `phone`, `address`, `notes`, `status` (`active`/`inactive`/`blocked`/`suspended`) | `→ User`, `← Order`, `← Sale` | Sí `[VERIFICADO: Client.js:3-61]` |
 | `Employee` | `user` (ref `User`, unique), `nationalId` (unique), `firstName`, `lastName`, `phone`, `address`, `notes`, `maritalStatus`, `status` (`active`/`inactive`/`suspended`) | `→ User`, `← Sale` | Sí `[VERIFICADO: Employee.js:3-49]` |
 | `Category` | `name` (unique), `shortDescription`, `subcategories[{ _id, name }]`, `image` | Referenciada por `Product.category` y `Product.subcategory` (`ObjectId`) | Sí `[VERIFICADO: Category.js:3-45]` |
 | `Product` | `barcode` (unique), `name`, `shortDescription`, `description`, `price`, `stock`, `brand`, `supplier`, `category` (`ObjectId` ref `Category`), `subcategory` (`ObjectId` subdocumento de `Category.subcategories`), `features` (20 claves opcionales, 2 con tilde), `images[]` (`{ url, public_id }`, mínimo 1) | `→ Category`, `← Order.products[]`, `← Sale.products[]` | Sí `[VERIFICADO: Product.js:3-102]` *(script de migración en `backend/scripts/migrateProductCategories.js`)* |
 | `Order` | `orderNumber` (unique), `client` (ref `Client`), `sale` (ref `Sale`?), `products[]` (snapshot), `subtotal`, `totalDiscount`, `total`, `status` (`pending`/`confirmed`/`preparing`/`ready`/`cancelled`/`delivered`), `payment` (`method`, `status`, `amount`) | `→ Client`, `→ Sale`, `→ Product` | No `[VERIFICADO: Order.js:3-117]` |
 | `Sale` | `invoiceNumber` (unique), `client` (ref `Client`?), `employee` (ref `Employee`), `order` (ref `Order`?), `products[]` (snapshot), `subtotal`, `totalDiscount`, `total`, `payments[]` (`cash`/`card`/`transfer`), `change`, `status` (`completed`/`cancelled`) | `→ Client`, `→ Employee`, `→ Order`, `→ Product` | No `[VERIFICADO: Sale.js:3-132]` |
-| `CashRegister` | `date`, `openingAmount`, `closingAmount`, `status` (`open`/`closed`), `movements[]` (`type: sale|expense`, `amount`, `method`, `reference`, `createdAt`) | Independiente (vinculada por `reference: invoiceNumber`) | No `[VERIFICADO: CashRegister.js:3-63]` |
+| `CashRegister` | `date`, `openingAmount`, `closingAmount`, `expectedAmount`, `difference`, `openedBy`, `closedBy`, `closedAt`, `status` (`open`/`closed`, índice único parcial para `"open"`), `movements[]` (`type: sale|expense`, `amount`, `method`, `reference`, `createdAt`) | `→ User` (`openedBy`/`closedBy`), vinculada a ventas por `reference: invoiceNumber` | No `[VERIFICADO: CashRegister.js:3-99]` |
 
 **Seed automático al iniciar el backend:** `backend/server.js:40-85` inserta 5 categorías (`Outdoor`, `Living`, `Sofás`, `Comedor`, `Dormitorio`) si `Category.countDocuments() === 0` `[VERIFICADO]`.
 
 ---
 
-## 6. Referencia de API y cobertura real en Frontend (47 endpoints)
+## 6. Referencia de API y cobertura real en Frontend (51 endpoints)
 
-**Autenticación:** `protect` (`backend/src/middleware/authMiddleware.js:3-20`) verifica el JWT desde cookie `authToken` o header `Authorization: Bearer ...` sin consultar la BD (`AUD-007`). `authorizeRoles(...roles)` (`authorizeRoles.js:1-17`) valida `req.user.role`.
+**Autenticación:** `protect` (`backend/src/middleware/authMiddleware.js:4-34`) verifica el JWT desde cookie `authToken` o header `Authorization: Bearer ...` y valida en MongoDB que el usuario siga activo y no borrado (revocación inmediata, `AUD-007` resuelto), hidratando `req.user` con `{ id, username, email, role }`. `authorizeRoles(...roles)` valida el rol y `backend/src/utils/roleHierarchy.js` aplica jerarquía estricta (`admin > manager > employee > client`).
 **Formato de error:** unificado en Bloque P1 — el middleware central (`server.js:171`), `CategoryController` y `contactController` responden `{ message, error: message }` para compatibilidad con todos los consumidores (`AUD-002` resuelto).
 
 | Recurso | Método y ruta | Protección | Consumido por Frontend | Notas clave |
 |---|---|---|---|---|
-| **Users** | `POST /api/users/register` | Pública | No | Fuerza `role: "client"` `[VERIFICADO: UserController.js:67]` |
-| | `POST /api/users/login` | Pública | Sí (`LoginPage.jsx`) | Emite cookie HTTP-only `authToken` + `{ message, user }` (sin `token`) `[VERIFICADO: UserController.js:110-126]` |
-| | `POST /api/users/logout` | `protect` | Sí (`AuthProvider.jsx`) | Limpia cookie (`AUD-012`: exige token válido) |
-| | `GET /api/users/check-session` | `protect` | Sí (`AuthProvider.jsx`) | Devuelve `{ user: req.user }` (sin `email`, `AUD-015`) |
+| **Users** | `POST /api/users/register` | Pública | No | Fuerza `role: "client"`, `email` en minúsculas y contraseña mínima de 8 caracteres |
+| | `POST /api/users/login` | Pública | Sí (`LoginPage.jsx`) | Emite cookie HTTP-only `authToken` + `{ message, user }` (incluye `email` en JWT) |
+| | `POST /api/users/logout` | Pública | Sí (`AuthProvider.jsx`) | Limpia cookie incluso si el token expiró (`AUD-012` resuelto) |
+| | `GET /api/users/check-session` | `protect` | Sí (`AuthProvider.jsx`) | Devuelve `{ user: req.user }` con `email` y rol frescos de BD (`AUD-007`, `AUD-015`) |
 | | `GET /api/users/profile` | `protect` | No | Devuelve `req.user` |
-| | `PUT /api/users/:id` | `protect`, `manager`/`admin` | No | Lista blanca `username`, `email`, `password` (`AUD-010`, `AUD-013`) |
-| | `DELETE /api/users/:id` | `protect`, `manager`/`admin` | No | Soft delete (`AUD-010`) |
-| | `PATCH /api/users/:id/restore` | `protect`, `admin` | No | Restaura soft delete |
+| | `GET /api/users` | `protect`, `manager`/`admin` | No | `admin` ve todos; `manager` solo `client`/`employee` (`AUD-011`) |
+| | `POST /api/users` | `protect`, `manager`/`admin` | No | Alta controlada por jerarquía (`manager` solo `client`/`employee`; `admin` todos — `AUD-011`) |
+| | `PUT /api/users/:id` | `protect`, `manager`/`admin` | No | Jerarquía estricta (`manager` no edita `manager`/`admin` — `AUD-010`) |
+| | `PATCH /api/users/:id/role` | `protect`, `admin` | No | Cambio de rol (impide auto-cambio — `AUD-011`) |
+| | `DELETE /api/users/:id` | `protect`, `manager`/`admin` | No | Soft delete + `isActive: false`, jerarquía estricta e impide auto-eliminación (`AUD-010`) |
+| | `PATCH /api/users/:id/restore` | `protect`, `admin` | No | Restaura soft delete + `isActive: true` |
 | **Products** | `GET /api/products` | Pública | Sí (`HomePage`, `CatalogPage`, `SalesPage`) | Sin paginación (`AUD-021`) |
 | | `GET /api/products/:id` | Pública | Sí (`ProductDetailPage`, `ProductForm`) | Valida `ObjectId` y filtra `isDeleted: false` (`AUD-018` resuelto) |
 | | `POST /api/products` | `protect`, `manager`/`admin` | Sí (`ProductForm.jsx`) | Whitelist de campos del schema (`AUD-020` resuelto) |
@@ -120,7 +123,7 @@ No existe `package.json` en la raíz; `backend/` y `client/` se gestionan de for
 | | `PUT /api/categories/:id` | `protect`, `manager`/`admin` | Sí (`CatalogPage.jsx`) | No actualiza `Product.category` (`AUD-021b`) |
 | | `DELETE /api/categories/:id` | `protect`, `manager`/`admin` | Sí (`CatalogPage.jsx`) | Soft delete |
 | **Clients** | `GET /api/clients` | `protect`, `employee`/`manager`/`admin` | Sí (`SalesPage.jsx`) | Populate `user` (`username`, `email`) |
-| | `GET /api/clients/:id` | `protect` | No | Solo `admin` o dueño (`AUD-022`: 403 a `manager`/`employee`) |
+| | `GET /api/clients/:id` | `protect` | No | Autoriza `employee`/`manager`/`admin` o dueño (`AUD-022` resuelto) |
 | | `POST /api/clients` | `protect` | No | Vincula a `req.user.id` |
 | | `PUT /api/clients/:id/profile` | `protect` | No | Solo dueño; rechaza campos extra con 403 |
 | | `PUT /api/clients/:id/administrative` | `protect`, `manager`/`admin` | No | Whitelist incluye `nationalId`, `notes` |
@@ -135,7 +138,8 @@ No existe `package.json` en la raíz; `backend/` y `client/` se gestionan de for
 | | `POST /api/orders/:orderId/confirm` | `protect`, `manager`/`admin` | No | Transacción: verifica `Employee` activo, exige `payment.status === "paid"`, e imputa a caja abierta si `payment.method === "cash"` (`AUD-033`) |
 | **Sales** | `GET /api/sales`, `GET /api/sales/:id` | `protect`, `employee`/`manager`/`admin` | No | Listado y detalle poblados (`AUD-030` parcial) |
 | | `POST /api/sales` | `protect`, `employee`/`manager`/`admin` | Sí (`SalesPage.jsx`) | Transacción: exige caja abierta, valida `nonCashPaid <= total`, calcula `change`, descuenta stock, guarda `Sale` y registra efectivo neto en caja (`AUD-037`, `AUD-038`) |
-| **CashRegister** | `POST /api/cash-registers/open` | `protect`, `manager`/`admin` | **Sí (`SalesPage.jsx`)** | 409 si ya hay una caja abierta |
+| **CashRegister** | `GET /api/cash-registers` | `protect`, `manager`/`admin` | No | Historial completo de cajas con `openedBy`/`closedBy` (`AUD-041`) |
+| | `POST /api/cash-registers/open` | `protect`, `manager`/`admin` | **Sí (`SalesPage.jsx`)** | 409 si ya hay una caja abierta (protegido por índice único parcial) |
 | | `GET /api/cash-registers/open` | `protect`, `employee`/`manager`/`admin` | **Sí (`SalesPage.jsx`)** | Devuelve caja abierta o `null` |
 | | `POST /api/cash-registers/expense` | `protect`, `manager`/`admin` | **Sí (`SalesPage.jsx`)** | Registra movimiento `type: "expense"` |
 | | `POST /api/cash-registers/close` | `protect`, `manager`/`admin` | **Sí (`SalesPage.jsx`)** | Calcula `expectedAmount` (solo `cash`) y `difference` |
@@ -169,13 +173,13 @@ No existe `package.json` en la raíz; `backend/` y `client/` se gestionan de for
 |---|---|---|---|
 | `backend/` | `npm run dev` | `nodemon server.js` | Declarado (`backend/package.json:8`); no ejecutado por el agente |
 | `backend/` | `npm start` | `node server.js` | Declarado (`backend/package.json:9`); no ejecutado por el agente |
-| `backend/` | `npm test` | `node --test test/**/*.test.js` | Verificado en Bloque P3 (`20/20` tests unitarios en 6 suites, `0` fallos, sin conexión a Atlas) |
+| `backend/` | `npm test` | `node --test test/**/*.test.js` | Verificado en Bloque P4 (`30/30` tests unitarios en 10 suites, `0` fallos, sin conexión a Atlas) |
 | `client/` | `npm run dev` | `vite` | Declarado (`client/package.json:7`); no ejecutado por el agente |
 | `client/` | `npm run build` | `vite build` | Verificado en Bloque P0 tras corregir `AUD-070` (`exit 0`, `built in 184ms`) |
 | `client/` | `npm run lint` | `eslint .` | Declarado (`client/package.json:9`); se ejecutó `npx eslint` sobre los 4 archivos de auth modificados en `6d8a6ba` (0 errores, 0 warnings) |
 | `client/` | `npm run preview` | `vite preview` | Declarado (`client/package.json:10`); no ejecutado por el agente |
 
 ### Estado de pruebas automatizadas `[VERIFICADO]`
-- **Backend (`backend/test/`):** 20 tests unitarios en 6 suites ejecutados con `node --test` (`inventoryService`, `saleService`, `orderService`, `cashRegisterService`, `authorizeRoles`, integridad `CategoryController`/`ProductController`), sin dependencias externas ni escritura en MongoDB Atlas.
+- **Backend (`backend/test/`):** 30 tests unitarios en 10 suites ejecutados con `node --test` (`inventoryService`, `saleService`, `orderService`, `cashRegisterService`, `authorizeRoles`, `roleHierarchy`, `protect`, `UserController`, `EmployeeController`, `ClientController`, `CategoryController`/`ProductController`), sin dependencias externas ni escritura en MongoDB Atlas.
 - **Frontend (`client/`):** sin suite de tests automatizados; verificado mediante `npx eslint` y `npm run build` (`vite build`).
 - **Pendiente de cobertura end-to-end:** pruebas de integración HTTP reales contra una base de datos de test aislada (MongoDB en memoria o cluster de pruebas).

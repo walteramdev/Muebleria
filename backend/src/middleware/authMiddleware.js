@@ -1,6 +1,7 @@
 const jwt = require("jsonwebtoken");
+const User = require("../models/User");
 
-const protect = (req, res, next) => {
+const protect = async (req, res, next) => {
   try {
     const token =
       req.cookies?.authToken ||
@@ -11,12 +12,31 @@ const protect = (req, res, next) => {
     }
 
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    req.user = decoded;
+
+    const activeUser = await User.findOne({
+      _id: decoded.id,
+      isDeleted: false,
+      isActive: true,
+    }).select("username email role");
+
+    if (!activeUser) {
+      return res
+        .status(401)
+        .json({ message: "Sesión inválida o usuario desactivado" });
+    }
+
+    req.user = {
+      id: String(activeUser._id),
+      username: activeUser.username,
+      email: activeUser.email,
+      role: activeUser.role,
+    };
 
     next();
   } catch (error) {
     res.status(401).json({ message: "Token inválido o expirado" });
   }
 };
+
 // Exporto como objeto para la desestructuracion en el Router
 module.exports = { protect };

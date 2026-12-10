@@ -1,5 +1,6 @@
 const Client = require("../models/Client");
 const User = require("../models/User");
+const { STAFF_ROLES } = require("../utils/roleHierarchy");
 
 const createClient = async (req, res, next) => {
   try {
@@ -105,8 +106,7 @@ const createClient = async (req, res, next) => {
 const updateClientProfile = async (req, res, next) => {
   try {
     const idClient = req.params.id;
-
-    const { firstName, lastName, phone, address } = req.body;
+    const body = req.body && typeof req.body === "object" ? req.body : {};
 
     // 1. Buscar el cliente
     const client = await Client.findOne({
@@ -127,12 +127,11 @@ const updateClientProfile = async (req, res, next) => {
       });
     }
 
-    // 3. Preparar los campos permitidos
     // 3. Definir los campos que puede modificar el cliente
     const allowedFields = ["firstName", "lastName", "phone", "address"];
 
     // 4. Detectar campos no permitidos
-    const receivedFields = Object.keys(req.body);
+    const receivedFields = Object.keys(body);
 
     const forbiddenFields = receivedFields.filter(
       (field) => !allowedFields.includes(field),
@@ -249,7 +248,8 @@ const updateClientAdministrativeData = async (req, res, next) => {
     ];
 
     // 3. Detectar campos no autorizados
-    const receivedFields = Object.keys(req.body);
+    const body = req.body && typeof req.body === "object" ? req.body : {};
+    const receivedFields = Object.keys(body);
 
     const forbiddenFields = receivedFields.filter(
       (field) => !allowedFields.includes(field),
@@ -416,7 +416,8 @@ const getClientById = async (req, res, next) => {
       return next(error);
     }
 
-    if (req.user.role !== "admin" && client.user.toString() !== req.user.id) {
+    const isStaff = STAFF_ROLES.includes(req.user.role);
+    if (!isStaff && client.user.toString() !== req.user.id) {
       return res.status(403).json({ message: "No autorizado" });
     }
 

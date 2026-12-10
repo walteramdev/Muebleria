@@ -68,13 +68,17 @@ describe("cashRegisterService (AUD-042 y arqueo)", () => {
 
     t.mock.method(CashRegister, "findOne", async () => openDoc);
 
-    const result = await closeCashRegister(1350);
+    const result = await closeCashRegister(1350, "65f000000000000000000001");
 
     // 1000 + 500 - 200 = 1300; closing = 1350 -> difference = +50
     assert.equal(result.expectedAmount, 1300);
     assert.equal(result.difference, 50);
     assert.equal(openDoc.status, "closed");
     assert.equal(openDoc.closingAmount, 1350);
+    assert.equal(openDoc.expectedAmount, 1300);
+    assert.equal(openDoc.difference, 50);
+    assert.equal(openDoc.closedBy, "65f000000000000000000001");
+    assert.ok(openDoc.closedAt instanceof Date);
   });
 });
 

@@ -18,6 +18,33 @@ const cashRegisterSchema = new mongoose.Schema(
       min: 0,
     },
 
+    expectedAmount: {
+      type: Number,
+      default: null,
+    },
+
+    difference: {
+      type: Number,
+      default: null,
+    },
+
+    openedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      default: null,
+    },
+
+    closedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      default: null,
+    },
+
+    closedAt: {
+      type: Date,
+      default: null,
+    },
+
     status: {
       type: String,
       enum: ["open", "closed"],
@@ -60,6 +87,12 @@ const cashRegisterSchema = new mongoose.Schema(
   {
     timestamps: true,
   },
+);
+
+// Garantiza a nivel de BD que solo exista una caja abierta simultáneamente
+cashRegisterSchema.index(
+  { status: 1 },
+  { unique: true, partialFilterExpression: { status: "open" } },
 );
 
 module.exports = mongoose.model("CashRegister", cashRegisterSchema);

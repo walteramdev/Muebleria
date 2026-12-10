@@ -31,7 +31,7 @@ No existe `package.json` en la raíz; `backend/` y `client/` se gestionan por se
   - `npm run build` → `vite build`
   - `npm run lint` → `eslint .`
   - `npm run preview` → `vite preview`
-- **Pruebas automatizadas:** `backend/test/` cuenta con 20 tests unitarios con `node --test` (mocks en memoria, sin tocar Atlas); `client/` no tiene suite automatizada. Nunca afirmes que un test pasó o que una funcionalidad funciona en ejecución si no lo verificaste mediante una ejecución autorizada.
+- **Pruebas automatizadas:** `backend/test/` cuenta con 30 tests unitarios con `node --test` (mocks en memoria, sin tocar Atlas); `client/` no tiene suite automatizada. Nunca afirmes que un test pasó o que una funcionalidad funciona en ejecución si no lo verificaste mediante una ejecución autorizada.
 
 ---
 

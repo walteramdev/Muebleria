@@ -174,8 +174,22 @@ app.use((err, req, res, next) => {
   });
 });
 
+const validateRequiredEnv = () => {
+  const requiredVars = ["DB_URI", "JWT_SECRET"];
+  const missing = requiredVars.filter(
+    (name) => !process.env[name] || String(process.env[name]).trim() === "",
+  );
+
+  if (missing.length > 0) {
+    throw new Error(
+      `Faltan variables de entorno obligatorias: ${missing.join(", ")}`,
+    );
+  }
+};
+
 const startServer = async () => {
   try {
+    validateRequiredEnv();
     await connectDB();
     await seedCategories();
 

@@ -7,16 +7,47 @@ const authorizeRoles = require("../middleware/authorizeRoles");
 
 usersRouter.post("/register", userController.registerUser);
 usersRouter.post("/login", userController.loginUser);
-usersRouter.post("/logout",protect, userController.logoutUser);
+usersRouter.post("/logout", userController.logoutUser);
 
 usersRouter.get("/profile", protect, userController.getUserProfile);
 usersRouter.get("/check-session", protect, userController.checkSession);
 
-usersRouter.put("/:id", protect,authorizeRoles("manager","admin"), userController.updateUser);
-usersRouter.delete("/:id", protect,authorizeRoles("manager","admin") ,userController.softDeleteUser);
+usersRouter.get(
+  "/",
+  protect,
+  authorizeRoles("manager", "admin"),
+  userController.getUsers,
+);
+usersRouter.post(
+  "/",
+  protect,
+  authorizeRoles("manager", "admin"),
+  userController.createUserByStaff,
+);
+
+usersRouter.put(
+  "/:id",
+  protect,
+  authorizeRoles("manager", "admin"),
+  userController.updateUser,
+);
+usersRouter.patch(
+  "/:id/role",
+  protect,
+  authorizeRoles("admin"),
+  userController.updateUserRole,
+);
+usersRouter.delete(
+  "/:id",
+  protect,
+  authorizeRoles("manager", "admin"),
+  userController.softDeleteUser,
+);
 usersRouter.patch(
   "/:id/restore",
-  protect,authorizeRoles("admin"),
+  protect,
+  authorizeRoles("admin"),
   userController.restoreUser,
 );
+
 module.exports = usersRouter;

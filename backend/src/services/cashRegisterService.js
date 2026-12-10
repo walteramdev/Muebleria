@@ -18,7 +18,7 @@ const parseRequiredNumber = (value) => {
  * Solo puede existir una caja abierta
  * al mismo tiempo.
  */
-const openCashRegister = async (openingAmount) => {
+const openCashRegister = async (openingAmount, userId = null) => {
   // ---------------------------------
   // Validar monto inicial
   // ---------------------------------
@@ -55,13 +55,35 @@ const openCashRegister = async (openingAmount) => {
   // Crear caja
   // ---------------------------------
 
-  const cashRegister = await CashRegister.create({
-    openingAmount: Number(amount.toFixed(2)),
-    status: "open",
-    movements: [],
-  });
+  try {
+    const cashRegister = await CashRegister.create({
+      openingAmount: Number(amount.toFixed(2)),
+      openedBy: userId || null,
+      status: "open",
+      movements: [],
+    });
 
-  return cashRegister;
+    return cashRegister;
+  } catch (error) {
+    if (error.code === 11000) {
+      const conflictError = new Error(
+        "Ya existe una caja abierta. Debe cerrarla antes de abrir una nueva.",
+      );
+      conflictError.status = 409;
+      throw conflictError;
+    }
+    throw error;
+  }
+};
+
+/**
+ * Obtiene historial completo de cajas (más recientes primero).
+ */
+const getCashRegisters = async () => {
+  return CashRegister.find()
+    .sort({ createdAt: -1 })
+    .populate("openedBy", "username email role")
+    .populate("closedBy", "username email role");
 };
 
 /**
@@ -159,7 +181,7 @@ const addExpense = async ({ amount, method, reference = "" }) => {
  * closingAmount representa el dinero contado
  * físicamente al momento del cierre.
  */
-const closeCashRegister = async (closingAmount) => {
+const closeCashRegister = async (closingAmount, userId = null) => {
   // ---------------------------------
   // Validar monto de cierre
   // ---------------------------------
@@ -228,6 +250,10 @@ const closeCashRegister = async (closingAmount) => {
   // ---------------------------------
 
   cashRegister.closingAmount = Number(amount.toFixed(2));
+  cashRegister.expectedAmount = expectedAmount;
+  cashRegister.difference = difference;
+  cashRegister.closedBy = userId || null;
+  cashRegister.closedAt = new Date();
   cashRegister.status = "closed";
 
   await cashRegister.save();
@@ -242,6 +268,7 @@ const closeCashRegister = async (closingAmount) => {
 module.exports = {
   openCashRegister,
   getOpenCashRegister,
+  getCashRegisters,
   addExpense,
   closeCashRegister,
 };
