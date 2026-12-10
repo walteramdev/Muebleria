@@ -72,7 +72,9 @@ No existe `package.json` en la raíz; `backend/` y `client/` se gestionan de for
 | `backend/.env` | `CORS_ORIGINS` | Lista opcional de orígenes CORS permitidos separados por coma (obligatoria en producción; en desarrollo sin definir permite `localhost` y LAN privada) `[VERIFICADO: backend/server.js:27-88]` |
 | `backend/.env` | `EMAIL_USER` | Cuenta Gmail remitente y destinataria del formulario de contacto `[VERIFICADO: contactController.js:11, 19, 25-26]` |
 | `backend/.env` | `EMAIL_PASS` | Contraseña/App Password de Gmail para Nodemailer `[VERIFICADO: contactController.js:11, 20]` |
-| Frontend (Vite) | `VITE_API_URL` | Base URL de la API (fallback: `http://${window.location.hostname}:5000/api`) `[VERIFICADO: client/src/config.js:1]` |
+| Frontend (Vite) | `VITE_API_URL` | Base URL de la API (fallback: `http://${window.location.hostname}:5000/api`) `[VERIFICADO: client/src/config.js:1-2]` |
+| Frontend (Vite) | `VITE_CLOUDINARY_CLOUD_NAME` | Nombre de cuenta Cloudinary para uploads y URLs optimizadas (fallback actual para dev local) `[VERIFICADO: client/src/config.js:4-5]` |
+| Frontend (Vite) | `VITE_CLOUDINARY_UPLOAD_PRESET` | Preset unsigned de Cloudinary (fallback actual para dev local) `[VERIFICADO: client/src/config.js:7-8]` |
 
 ---
 
@@ -83,8 +85,8 @@ No existe `package.json` en la raíz; `backend/` y `client/` se gestionan de for
 | `User` | `username` (unique), `email` (unique, sin `lowercase`), `password` (`select: false`), `role` (`client`/`employee`/`manager`/`admin`), `isActive` | Raíz 1:1 de `Client` y `Employee` | Sí (`isDeleted`, `deletedAt`) `[VERIFICADO: User.js:3-37]` |
 | `Client` | `user` (ref `User`, unique), `nationalId` (unique, 4–9), `firstName`, `lastName`, `phone`, `address`, `notes`, `status` (`active`/`inactive`/`blocked`/`suspended`) | `→ User`, `← Order`, `← Sale` | Sí `[VERIFICADO: Client.js:3-61]` |
 | `Employee` | `user` (ref `User`, unique), `nationalId` (unique), `firstName`, `lastName`, `phone`, `address`, `notes`, `maritalStatus`, `status` (`active`/`inactive`/`suspended`) | `→ User`, `← Sale` | Sí `[VERIFICADO: Employee.js:3-49]` |
-| `Category` | `name` (unique), `image` | **Sin referencia formal desde `Product`** (`AUD-021b`) | Sí `[VERIFICADO: Category.js:3-26]` |
-| `Product` | `barcode` (unique), `name`, `shortDescription`, `description`, `price`, `stock`, `brand`, `supplier`, `category` (`String` libre), `features` (20 claves opcionales, 2 con tilde), `images[]` (`{ url, public_id }`, mínimo 1) | `← Order.products[]`, `← Sale.products[]` | Sí `[VERIFICADO: Product.js:3-95]` |
+| `Category` | `name` (unique), `shortDescription`, `subcategories[{ _id, name }]`, `image` | Referenciada por `Product.category` y `Product.subcategory` (`ObjectId`) | Sí `[VERIFICADO: Category.js:3-45]` |
+| `Product` | `barcode` (unique), `name`, `shortDescription`, `description`, `price`, `stock`, `brand`, `supplier`, `category` (`ObjectId` ref `Category`), `subcategory` (`ObjectId` subdocumento de `Category.subcategories`), `features` (20 claves opcionales, 2 con tilde), `images[]` (`{ url, public_id }`, mínimo 1) | `→ Category`, `← Order.products[]`, `← Sale.products[]` | Sí `[VERIFICADO: Product.js:3-102]` *(script de migración en `backend/scripts/migrateProductCategories.js`)* |
 | `Order` | `orderNumber` (unique), `client` (ref `Client`), `sale` (ref `Sale`?), `products[]` (snapshot), `subtotal`, `totalDiscount`, `total`, `status` (`pending`/`confirmed`/`preparing`/`ready`/`cancelled`/`delivered`), `payment` (`method`, `status`, `amount`) | `→ Client`, `→ Sale`, `→ Product` | No `[VERIFICADO: Order.js:3-117]` |
 | `Sale` | `invoiceNumber` (unique), `client` (ref `Client`?), `employee` (ref `Employee`), `order` (ref `Order`?), `products[]` (snapshot), `subtotal`, `totalDiscount`, `total`, `payments[]` (`cash`/`card`/`transfer`), `change`, `status` (`completed`/`cancelled`) | `→ Client`, `→ Employee`, `→ Order`, `→ Product` | No `[VERIFICADO: Sale.js:3-132]` |
 | `CashRegister` | `date`, `openingAmount`, `closingAmount`, `status` (`open`/`closed`), `movements[]` (`type: sale|expense`, `amount`, `method`, `reference`, `createdAt`) | Independiente (vinculada por `reference: invoiceNumber`) | No `[VERIFICADO: CashRegister.js:3-63]` |
@@ -167,13 +169,13 @@ No existe `package.json` en la raíz; `backend/` y `client/` se gestionan de for
 |---|---|---|---|
 | `backend/` | `npm run dev` | `nodemon server.js` | Declarado (`backend/package.json:8`); no ejecutado por el agente |
 | `backend/` | `npm start` | `node server.js` | Declarado (`backend/package.json:9`); no ejecutado por el agente |
-| `backend/` | `npm test` | `echo "Error: no test specified" && exit 1` | Placeholder sin pruebas (`backend/package.json:7`) |
+| `backend/` | `npm test` | `node --test test/**/*.test.js` | Verificado en Bloque P3 (`20/20` tests unitarios en 6 suites, `0` fallos, sin conexión a Atlas) |
 | `client/` | `npm run dev` | `vite` | Declarado (`client/package.json:7`); no ejecutado por el agente |
 | `client/` | `npm run build` | `vite build` | Verificado en Bloque P0 tras corregir `AUD-070` (`exit 0`, `built in 184ms`) |
 | `client/` | `npm run lint` | `eslint .` | Declarado (`client/package.json:9`); se ejecutó `npx eslint` sobre los 4 archivos de auth modificados en `6d8a6ba` (0 errores, 0 warnings) |
 | `client/` | `npm run preview` | `vite preview` | Declarado (`client/package.json:10`); no ejecutado por el agente |
 
 ### Estado de pruebas automatizadas `[VERIFICADO]`
-- **Cobertura automatizada: 0%.** No existen archivos `*.test.*` / `*.spec.*` ni frameworks de testing (`jest`, `vitest`, `mocha`, `cypress`, `playwright`) configurados en `backend/` ni en `client/`.
-- **Única validación en ejecución realizada en este ciclo:** prueba manual del flujo de Login (`6d8a6ba`) por el usuario con cuenta `admin` + `npx eslint` sobre los 4 archivos modificados del frontend.
-- **Áreas críticas sin cobertura de pruebas:** autenticación/RBAC, transacciones de `saleService` y `orderService`, arqueo de `cashRegisterService`, manejo de stock concurrente en `inventoryService`, CRUD de productos/categorías y portabilidad en Linux (`AUD-006`, `AUD-019`).
+- **Backend (`backend/test/`):** 20 tests unitarios en 6 suites ejecutados con `node --test` (`inventoryService`, `saleService`, `orderService`, `cashRegisterService`, `authorizeRoles`, integridad `CategoryController`/`ProductController`), sin dependencias externas ni escritura en MongoDB Atlas.
+- **Frontend (`client/`):** sin suite de tests automatizados; verificado mediante `npx eslint` y `npm run build` (`vite build`).
+- **Pendiente de cobertura end-to-end:** pruebas de integración HTTP reales contra una base de datos de test aislada (MongoDB en memoria o cluster de pruebas).

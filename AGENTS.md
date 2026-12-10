@@ -25,13 +25,13 @@ No existe `package.json` en la raíz; `backend/` y `client/` se gestionan por se
 - **Backend (`backend/package.json`):** Node.js, Express `^5.2.1` (instalado `5.2.1`), Mongoose `^9.3.3` (instalado `9.10.1`), `jsonwebtoken`, `bcrypt`, `cookie-parser`, `cors`, `dotenv`, `nodemailer`. Punto de entrada real: `backend/server.js`.
   - `npm run dev` → `nodemon server.js`
   - `npm start` → `node server.js`
-  - `npm test` → **placeholder sin pruebas** (`exit 1`)
+  - `npm test` → `node --test test/**/*.test.js` (suite unitaria en `backend/test/`, sin escribir en Atlas)
 - **Frontend (`client/package.json`):** React `^19.2.4`, `react-router-dom ^7.13.2`, `lenis`, Vite `^8.0.10`, ESLint `^9.39.4` + Bootstrap 5.3.3 por CDN en `client/index.html` y Cloudinary directo desde el cliente.
   - `npm run dev` → `vite`
   - `npm run build` → `vite build`
   - `npm run lint` → `eslint .`
   - `npm run preview` → `vite preview`
-- **Pruebas automatizadas:** no existe ningún framework ni archivo de pruebas en el repositorio (`0%` cobertura automatizada al `2026-12-04`). Nunca afirmes que un test pasó o que una funcionalidad funciona en ejecución si no lo verificaste mediante una ejecución autorizada.
+- **Pruebas automatizadas:** `backend/test/` cuenta con 20 tests unitarios con `node --test` (mocks en memoria, sin tocar Atlas); `client/` no tiene suite automatizada. Nunca afirmes que un test pasó o que una funcionalidad funciona en ejecución si no lo verificaste mediante una ejecución autorizada.
 
 ---
 

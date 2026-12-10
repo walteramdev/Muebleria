@@ -12,7 +12,7 @@
 
 Lo que el frontend **sí tiene conectado al backend hoy**:
 - **Home (`/`):** consulta `GET /api/products` (`HomePage.jsx:86`) y `GET /api/categories` (`App.jsx:186`); usa `Lenis` para scroll suave en desktop y carruseles Bootstrap 5.3.3 por CDN (`FeaturedSection`, `CollectionsSection`).
-- **Catálogo (`/productos`):** consulta `GET /api/products` y `GET /api/categories` (`CatalogPage.jsx:291, 306`), pagina de a 6 piezas en cliente y ofrece modales CRUD de categorías para `role === "admin"`.
+- **Catálogo (`/productos`):** consulta `GET /api/products` y `GET /api/categories`, muestra `shortDescription` de cada categoría, filtra por `category._id` y por subcategoría (`?categoria=...&subcategoria=...`), pagina de a 6 piezas en cliente y ofrece modales CRUD de categorías (`name`, `shortDescription`, `subcategories`, `image`) con sincronización inmediata en memoria sin F5 para `role === "admin"`.
 - **Detalle de producto (`/productos/:id`):** consulta `GET /api/products/:id`, optimiza imágenes desde Cloudinary por `public_id`, permite consultas por WhatsApp, agregar al carrito (solo `role === "client"`) y editar/eliminar (`DELETE /api/products/:id`, solo `role === "admin"`).
 - **Alta y edición de productos (`/createProduct`, `/productos/editar/:id`):** `ProductForm.jsx` conectado a `POST/PUT /api/products` con carga drag-and-drop a Cloudinary.
 - **Autenticación (`/iniciar-sesion`):** `AuthProvider.jsx` alineado con cookies HTTP-only (`POST /api/users/login`, `GET /api/users/check-session`, `POST /api/users/logout` con `credentials: "include"`). No almacena JWT en `localStorage` desde `6d8a6ba`.
@@ -22,7 +22,7 @@ Lo que el frontend **sí tiene conectado al backend hoy**:
 
 Lo que **sigue incompleto o en estado prototipo**:
 - **Registro de clientes / perfiles / empleados / vistas de historial de pedidos y ventas:** sin pantallas implementadas (`26 / 47` endpoints del backend sin UI).
-- **Subcategorías y datos mock residuales:** `App.jsx` sigue importando `mockData.js` para inyectar `subcategories`/`shortDescription` sobre categorías de BD (y pasa `featuredProducts` como prop que los hijos ignoran — `AUD-048`, `AUD-055`). `CatalogSubCategoryFilters.jsx` está sin usar (`AUD-058`).
+- **Datos mock eliminados:** `mockData.js` fue eliminado; `App.jsx`, `HomePage.jsx` y `ProductForm.jsx` arrancan en `[]` y consumen exclusivamente categorías reales de BD.
 
 ---
 
@@ -48,20 +48,20 @@ Lo que **sigue incompleto o en estado prototipo**:
 
 - `client/index.html` — Monta `/src/main.jsx` y carga Bootstrap 5.3.3 (CSS/JS) vía CDN jsDelivr.
 - `client/src/main.jsx` — Envuelve `<App />` en `<BrowserRouter>` e importa CSS base.
-- `client/src/config.js` — Define `API_BASE_URL` (`VITE_API_URL` o `http://${window.location.hostname}:5000/api`).
+- `client/src/config.js` — Define `API_BASE_URL` (`VITE_API_URL`) y configuración centralizada de Cloudinary (`VITE_CLOUDINARY_CLOUD_NAME`, `VITE_CLOUDINARY_UPLOAD_PRESET`, `getCloudinaryImageUrl`).
 - `client/src/App.jsx` — Define `AuthProvider`, `CartProvider`, rutas, navegación y carga inicial de categorías.
 - `client/auth/AuthContext.js` y `client/auth/AuthProvider.jsx` — Contexto de sesión (ubicado fuera de `src/`).
 - `client/src/context/CartContext.js` y `client/src/context/CartProvider.jsx` — Estado del carrito con persistencia en `localStorage`.
 - `client/src/layouts/Header.jsx` y `client/src/layouts/Footer.jsx` — Navegación principal, dropdown de categorías y pie de página.
 - `client/src/pages/` — `HomePage.jsx`, `AboutPage.jsx`, `ContactPage.jsx`, `LoginPage.jsx`.
 - `client/src/components/home/` — `HeroSection.jsx`, `CollectionsSection.jsx`, `FeaturedSection.jsx`, `ManifestoSection.jsx`.
-- `client/src/features/products/components/` — `CatalogPage.jsx`, `ProductDetailPage.jsx`, `ProductForm.jsx`, `ProductGrid.jsx`, `ProductCard.jsx`, `CatalogCollectionHeader.jsx`, `CatalogPagination.jsx`, `CatalogSubCategoryFilters.jsx` *(sin uso)*.
+- `client/src/features/products/components/` — `CatalogPage.jsx`, `ProductDetailPage.jsx`, `ProductForm.jsx`, `ProductGrid.jsx`, `ProductCard.jsx`, `CatalogCollectionHeader.jsx`, `CatalogPagination.jsx`.
 - `client/src/features/cart/` — `CartPage.jsx`, `CartItem.jsx`.
 - `client/src/features/sales/components/SalesPage.jsx` — Interfaz POS.
 - `client/src/features/users/admin/ProtectedRoute.jsx` — Guardia de ruta autenticada.
 - `client/src/services/` — `productService.js`, `categoryService.js`, `cashRegisterService.js`.
-- `client/src/utils/` — `formatters.js` (precios `ARS`), `mockData.js` (definiciones estáticas de categorías y datos mock heredados).
-- `client/src/styles/` — Hojas CSS globales por vista/componente (`App.css` en `src/` es residuo de Vite sin importar — `AUD-067`).
+- `client/src/utils/` — `formatters.js` (precios `ARS`), `categoryHelpers.js` (lectura segura de `category` poblado/`ObjectId`).
+- `client/src/styles/` — Hojas CSS globales por vista/componente (`App.css` de plantilla Vite eliminado en Bloque P3).
 
 ---
 
@@ -69,7 +69,7 @@ Lo que **sigue incompleto o en estado prototipo**:
 
 A diferencia del mock inicial, los productos reales de `/api/products` siguen `backend/src/models/Product.js`:
 - Identificador: `_id`, `barcode` (único)
-- Básicos: `name`, `shortDescription`, `description`, `price` (Number), `stock` (Number), `brand`, `supplier`, `category` (String)
+- Básicos: `name`, `shortDescription`, `description`, `price` (Number), `stock` (Number), `brand`, `supplier`, `category` (`ObjectId` ref `Category`, poblado en `GET` con `{ _id, name, image, shortDescription, subcategories: [{ _id, name }] }`), `subcategory` (`ObjectId` ref al subdocumento de `category.subcategories`)
 - Especificaciones: `features` (objeto con hasta 20 claves opcionales; ver `ProductForm.jsx:8-29`)
 - Multimedia: `images: [{ url, public_id }]` (subidas a Cloudinary `dueakzjkm` / `muebleria_unsigned`)
 - Soft delete y timestamps: `isDeleted`, `deletedAt`, `createdAt`, `updatedAt`
