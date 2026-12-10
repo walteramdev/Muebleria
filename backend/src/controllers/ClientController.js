@@ -403,6 +403,25 @@ const getClients = async (req, res, next) => {
   }
 };
 
+const getMyClientProfile = async (req, res, next) => {
+  try {
+    const client = await Client.findOne({
+      user: req.user.id,
+      isDeleted: false,
+    });
+
+    return res.status(200).json({
+      message: client
+        ? "Perfil de cliente recuperado con éxito."
+        : "El usuario aún no tiene perfil de cliente.",
+      client: client || null,
+    });
+  } catch (error) {
+    console.error("Error al obtener el perfil del cliente:", error.message);
+    return next(error);
+  }
+};
+
 const getClientById = async (req, res, next) => {
   try {
     const client = await Client.findOne({
@@ -523,6 +542,7 @@ module.exports = {
   updateClientAdministrativeData,
   deleteClient,
   getClients,
+  getMyClientProfile,
   getClientById,
   activateClient,
   deactivateClient,

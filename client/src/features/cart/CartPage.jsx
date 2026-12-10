@@ -1,8 +1,9 @@
-import { useContext, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { CartContext } from "../../context/CartContext";
 import { AuthContext } from "../../../auth/AuthContext";
 import { API_BASE_URL } from "../../config";
+import { getMyClientProfile } from "../../services/clientService";
 import { formatPrice } from "../../utils/formatters";
 import CartItem from "./CartItem";
 import "../../styles/components/cart.css";
@@ -24,8 +25,49 @@ const CartPage = () => {
   const [submitting, setSubmitting] = useState(false);
   const [orderError, setOrderError] = useState(null);
   const [createdOrder, setCreatedOrder] = useState(null);
+  const [clientProfileState, setClientProfileState] = useState({
+    checked: false,
+    profile: null,
+  });
 
   const canCreateWebOrder = isAuthenticated && user?.role === "client";
+
+  useEffect(() => {
+    if (!canCreateWebOrder) {
+      return;
+    }
+
+    let isMounted = true;
+
+    const loadProfile = async () => {
+      try {
+        const profile = await getMyClientProfile();
+        if (isMounted) {
+          setClientProfileState({ checked: true, profile });
+        }
+      } catch {
+        if (isMounted) {
+          setClientProfileState({ checked: true, profile: null });
+        }
+      }
+    };
+
+    loadProfile();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [canCreateWebOrder]);
+
+  const hasMissingProfile =
+    canCreateWebOrder &&
+    clientProfileState.checked &&
+    !clientProfileState.profile;
+  const hasInactiveProfile =
+    canCreateWebOrder &&
+    clientProfileState.checked &&
+    clientProfileState.profile &&
+    clientProfileState.profile.status !== "active";
 
   const generateWhatsAppUrl = () => {
     const lines = cartItems.map(
@@ -119,7 +161,13 @@ const CartPage = () => {
         >
           <strong>¡Pedido registrado con éxito!</strong> Número de pedido:{" "}
           <code>{createdOrder.orderNumber}</code>. Estado del pago:{" "}
-          <strong>{createdOrder.payment?.status || "pending"}</strong>.
+          <strong>{createdOrder.payment?.status || "pending"}</strong>.{" "}
+          <Link
+            to="/mi-cuenta?tab=pedidos"
+            style={{ color: "#1b5e20", fontWeight: 700, textDecoration: "underline" }}
+          >
+            Ver mis pedidos
+          </Link>
         </div>
       )}
 
@@ -197,7 +245,44 @@ const CartPage = () => {
             )}
 
             <div className="cart-summary__actions">
-              {canCreateWebOrder ? (
+              {hasMissingProfile ? (
+                <>
+                  <p
+                    style={{
+                      margin: 0,
+                      fontSize: "0.9rem",
+                      color: "#92400e",
+                      background: "rgba(217, 119, 6, 0.12)",
+                      padding: "10px 12px",
+                      borderRadius: "8px",
+                    }}
+                  >
+                    Antes de confirmar tu primer pedido necesitás completar tus
+                    datos de cliente y envío.
+                  </p>
+                  <Link
+                    to="/mi-cuenta"
+                    className="btn-primary"
+                    style={{ textAlign: "center" }}
+                  >
+                    Completar mi perfil
+                  </Link>
+                </>
+              ) : hasInactiveProfile ? (
+                <p
+                  style={{
+                    margin: 0,
+                    fontSize: "0.9rem",
+                    color: "#9e3528",
+                    background: "rgba(201, 93, 78, 0.12)",
+                    padding: "10px 12px",
+                    borderRadius: "8px",
+                  }}
+                >
+                  Tu perfil de cliente no está activo actualmente. Consultá por
+                  WhatsApp para reactivarlo.
+                </p>
+              ) : canCreateWebOrder ? (
                 <button
                   type="button"
                   className="btn-primary"

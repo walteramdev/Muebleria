@@ -179,6 +179,7 @@ const Header = ({
     currentUser?.role,
   );
   const canAccessManagement = ["manager", "admin"].includes(currentUser?.role);
+  const isClient = currentUser?.role === "client";
 
   const isActive = (view) => activeView === view;
   return (
@@ -260,7 +261,17 @@ const Header = ({
             Contacto
           </button>
 
-          {currentUser?.role === "client" && (
+          {isClient && (
+            <button
+              type="button"
+              className={isActive("account") ? "active" : ""}
+              onClick={handleNavClick("/mi-cuenta")}
+            >
+              Mi cuenta
+            </button>
+          )}
+
+          {isClient && (
             <button
               type="button"
               className={`cart-button ${isActive("cart") ? "active" : ""}`}
@@ -469,6 +480,11 @@ const Header = ({
         {canAccessManagement && (
           <button type="button" onClick={handleNavClick("/gestion")}>
             Gestión
+          </button>
+        )}
+        {isClient && (
+          <button type="button" onClick={handleNavClick("/mi-cuenta")}>
+            Mi cuenta
           </button>
         )}
         <button type="button" onClick={handleNavClick("/contacto")}>

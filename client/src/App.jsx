@@ -15,12 +15,14 @@ import ProductDetailPage from "./features/products/components/ProductDetailPage.
 import ProductForm from "./features/products/components/ProductForm.jsx";
 import SalesPage from "./features/sales/components/SalesPage.jsx";
 import StaffPanelPage from "./features/dashboard/components/StaffPanelPage.jsx";
+import ClientAccountPage from "./features/users/clients/ClientAccountPage.jsx";
 import CartPage from "./features/cart/CartPage.jsx";
 import HomePage from "./pages/HomePage.jsx";
 import AboutPage from "./pages/AboutPage.jsx";
 import ContactPage from "./pages/ContactPage.jsx";
 import ProtectedRoute from "./features/users/admin/ProtectedRoute.jsx";
 import LoginPage from "./pages/LoginPage.jsx";
+import RegisterPage from "./pages/RegisterPage.jsx";
 import { AuthProvider } from "../auth/AuthProvider.jsx";
 import { AuthContext } from "../auth/AuthContext.js";
 import { getCategories } from "./services/categoryService";
@@ -260,6 +262,11 @@ function AppContent() {
     navigate("/");
   };
 
+  const onRegisterSuccess = (userData) => {
+    login(userData);
+    navigate("/mi-cuenta");
+  };
+
   const handleLogoutClick = async () => {
     await logout();
     navigate("/iniciar-sesion");
@@ -286,9 +293,13 @@ function AppContent() {
                       ? "contact"
                       : location.pathname === "/carrito"
                         ? "cart"
-                        : location.pathname === "/iniciar-sesion"
-                          ? "login"
-                          : ""
+                        : location.pathname === "/mi-cuenta"
+                          ? "account"
+                          : location.pathname === "/iniciar-sesion"
+                            ? "login"
+                            : location.pathname === "/registrarse"
+                              ? "register"
+                              : ""
         }
         isOverlay
         currentUser={user}
@@ -371,6 +382,24 @@ function AppContent() {
             ) : (
               <LoginPage onLoginSuccess={onLoginSuccess} />
             )
+          }
+        />
+        <Route
+          path="/registrarse"
+          element={
+            authLoading ? null : user ? (
+              <Navigate to="/" replace />
+            ) : (
+              <RegisterPage onRegisterSuccess={onRegisterSuccess} />
+            )
+          }
+        />
+        <Route
+          path="/mi-cuenta"
+          element={
+            <ProtectedRoute allowedRoles={["client"]}>
+              <ClientAccountPage />
+            </ProtectedRoute>
           }
         />
 

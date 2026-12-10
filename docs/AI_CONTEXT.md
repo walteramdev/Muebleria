@@ -28,8 +28,8 @@ No existe `package.json` en la raíz; `backend/` y `client/` se gestionan de for
 - `client/` — SPA React + Vite:
   - Punto de entrada: `client/index.html:17` → `client/src/main.jsx` → `client/src/App.jsx` `[VERIFICADO]`.
   - Autenticación cliente ubicada **fuera de `src/`**: `client/auth/AuthContext.js` y `client/auth/AuthProvider.jsx` `[VERIFICADO]`.
-  - Bajo `client/src/`: `components/home/`, `context/`, `features/` (`cart`, `dashboard`, `products`, `sales`, `users/admin`), `layouts/`, `pages/`, `services/`, `styles/`, `utils/`.
-  - **9 directorios vacíos planificados (`.gitkeep`) sin implementar:** `assets`, `components/common`, `components/ui`, `features/auth/{components,hooks}`, `features/inventory`, `features/stock`, `features/users/{clients,employee}` `[VERIFICADO: AUD-068]`.
+  - Bajo `client/src/`: `components/home/`, `context/`, `features/` (`cart`, `dashboard`, `products`, `sales`, `users/admin`, `users/clients`), `layouts/`, `pages/`, `services/`, `styles/`, `utils/`.
+  - **8 directorios vacíos planificados (`.gitkeep`) sin implementar:** `assets`, `components/common`, `components/ui`, `features/auth/{components,hooks}`, `features/inventory`, `features/stock`, `features/users/employee` `[VERIFICADO: AUD-068]`.
 - `docs/` — Documentación de auditoría y contexto técnico (`docs/audit/AUDIT_LOG.md`, `docs/AI_CONTEXT.md`).
 
 ---
@@ -95,14 +95,14 @@ No existe `package.json` en la raíz; `backend/` y `client/` se gestionan de for
 
 ---
 
-## 6. Referencia de API y cobertura real en Frontend (51 endpoints)
+## 6. Referencia de API y cobertura real en Frontend (52 endpoints)
 
 **Autenticación:** `protect` (`backend/src/middleware/authMiddleware.js:4-34`) verifica el JWT desde cookie `authToken` o header `Authorization: Bearer ...` y valida en MongoDB que el usuario siga activo y no borrado (revocación inmediata, `AUD-007` resuelto), hidratando `req.user` con `{ id, username, email, role }`. `authorizeRoles(...roles)` valida el rol y `backend/src/utils/roleHierarchy.js` aplica jerarquía estricta (`admin > manager > employee > client`).
 **Formato de error:** unificado en Bloque P1 — el middleware central (`server.js:171`), `CategoryController` y `contactController` responden `{ message, error: message }` para compatibilidad con todos los consumidores (`AUD-002` resuelto).
 
 | Recurso | Método y ruta | Protección | Consumido por Frontend | Notas clave |
 |---|---|---|---|---|
-| **Users** | `POST /api/users/register` | Pública | No | Fuerza `role: "client"`, `email` en minúsculas y contraseña mínima de 8 caracteres |
+| **Users** | `POST /api/users/register` | Pública | **Sí (`RegisterPage.jsx`)** | Fuerza `role: "client"`, `email` en minúsculas y contraseña mínima de 8 caracteres |
 | | `POST /api/users/login` | Pública | Sí (`LoginPage.jsx`) | Emite cookie HTTP-only `authToken` + `{ message, user }` (incluye `email` en JWT) |
 | | `POST /api/users/logout` | Pública | Sí (`AuthProvider.jsx`) | Limpia cookie incluso si el token expiró (`AUD-012` resuelto) |
 | | `GET /api/users/check-session` | `protect` | Sí (`AuthProvider.jsx`) | Devuelve `{ user: req.user }` con `email` y rol frescos de BD (`AUD-007`, `AUD-015`) |
@@ -123,15 +123,16 @@ No existe `package.json` en la raíz; `backend/` y `client/` se gestionan de for
 | | `PUT /api/categories/:id` | `protect`, `manager`/`admin` | Sí (`CatalogPage.jsx`) | No actualiza `Product.category` (`AUD-021b`) |
 | | `DELETE /api/categories/:id` | `protect`, `manager`/`admin` | Sí (`CatalogPage.jsx`) | Soft delete |
 | **Clients** | `GET /api/clients` | `protect`, `employee`/`manager`/`admin` | Sí (`SalesPage.jsx`) | Populate `user` (`username`, `email`) |
+| | `GET /api/clients/me` | `protect` | **Sí (`ClientAccountPage.jsx`, `CartPage.jsx`)** | Devuelve `{ message, client: client \|\| null }` del usuario autenticado |
 | | `GET /api/clients/:id` | `protect` | No | Autoriza `employee`/`manager`/`admin` o dueño (`AUD-022` resuelto) |
-| | `POST /api/clients` | `protect` | No | Vincula a `req.user.id` |
-| | `PUT /api/clients/:id/profile` | `protect` | No | Solo dueño; rechaza campos extra con 403 |
+| | `POST /api/clients` | `protect` | **Sí (`ClientAccountPage.jsx`)** | Vincula a `req.user.id` |
+| | `PUT /api/clients/:id/profile` | `protect` | **Sí (`ClientAccountPage.jsx`)** | Solo dueño; rechaza campos extra con 403 |
 | | `PUT /api/clients/:id/administrative` | `protect`, `manager`/`admin` | No | Whitelist incluye `nationalId`, `notes` |
 | | `DELETE /api/clients/:id` | `protect`, `manager`/`admin` | No | Soft delete |
 | | `PUT /api/clients/:id/{activate,deactivate,suspend}` | `protect`, `manager`/`admin` | No | 3 endpoints; falta `"blocked"` (`AUD-023`) |
 | **Employees** | `GET /` | `protect`, `employee`/`manager`/`admin` | Sí (`SalesPage.jsx`, `StaffPanelPage.jsx`) | Protegida en Bloque P0 (`AUD-025` resuelto) |
 | | `GET /:id`, `POST /`, `PUT /:id`, `DELETE /:id`, `PUT /:id/{activate,deactivate,suspend}` | `protect`, `manager`/`admin` | No | Protegidas en Bloque P0 (`AUD-025` resuelto) |
-| **Orders** | `GET /api/orders` | `protect`, `client`/`manager`/`admin` | **Sí (`StaffPanelPage.jsx`)** | `manager`/`admin` ven todos; `client` solo los propios (`AUD-030` parcial) |
+| **Orders** | `GET /api/orders` | `protect`, `client`/`manager`/`admin` | **Sí (`StaffPanelPage.jsx`, `ClientAccountPage.jsx`)** | `manager`/`admin` ven todos; `client` solo los propios (`AUD-030` parcial) |
 | | `GET /api/orders/:orderId` | `protect`, `client`/`manager`/`admin` | No *(helper listo en `orderService.js`)* | Valida propiedad si es `client` |
 | | `POST /api/orders` | `protect`, `client` | **Sí (`CartPage.jsx`)** | No descuenta stock; deriva `client` desde `req.user.id` (activo) y bloquea descuentos del body (`AUD-035`, `AUD-060`) |
 | | `PATCH /api/orders/:orderId/payment` | `protect`, `manager`/`admin` | **Sí (`StaffPanelPage.jsx`)** | Aprobación/actualización manual de `payment.status` (`paid`/`failed`/`refunded`, `AUD-034`) |
@@ -174,7 +175,7 @@ No existe `package.json` en la raíz; `backend/` y `client/` se gestionan de for
 |---|---|---|---|
 | `backend/` | `npm run dev` | `nodemon server.js` | Declarado (`backend/package.json:8`); no ejecutado por el agente |
 | `backend/` | `npm start` | `node server.js` | Declarado (`backend/package.json:9`); no ejecutado por el agente |
-| `backend/` | `npm test` | `node --test test/**/*.test.js` | Verificado en Bloque P4 (`30/30` tests unitarios en 10 suites, `0` fallos, sin conexión a Atlas) |
+| `backend/` | `npm test` | `node --test test/**/*.test.js` | Verificado en Bloque P5-B (`31/31` tests unitarios en 10 suites, `0` fallos, sin conexión a Atlas) |
 | `client/` | `npm run dev` | `vite` | Declarado (`client/package.json:7`); no ejecutado por el agente |
 | `client/` | `npm run build` | `vite build` | Verificado en Bloque P0 tras corregir `AUD-070` (`exit 0`, `built in 184ms`) |
 | `client/` | `npm run lint` | `eslint .` | Declarado (`client/package.json:9`); se ejecutó `npx eslint` sobre los 4 archivos de auth modificados en `6d8a6ba` (0 errores, 0 warnings) |

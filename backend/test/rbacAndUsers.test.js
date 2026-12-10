@@ -23,7 +23,10 @@ const {
   suspendEmployee,
   deleteEmployee,
 } = require("../src/controllers/EmployeeController");
-const { getClientById } = require("../src/controllers/ClientController");
+const {
+  getClientById,
+  getMyClientProfile,
+} = require("../src/controllers/ClientController");
 
 const makeRes = () => ({
   statusCode: 200,
@@ -375,5 +378,35 @@ describe("EmployeeController y ClientController (AUD-022, AUD-026, jerarquía)",
       (err) => assert.fail(err?.message),
     );
     assert.equal(resOtherClient.statusCode, 403);
+  });
+
+  it("getMyClientProfile devuelve el perfil propio o null sin error si aún no existe", async (t) => {
+    const ownerId = new mongoose.Types.ObjectId();
+    const clientId = new mongoose.Types.ObjectId();
+
+    const mockFind = t.mock.method(Client, "findOne", async () => ({
+      _id: clientId,
+      user: ownerId,
+      firstName: "Sofía",
+    }));
+
+    const resFound = makeRes();
+    await getMyClientProfile(
+      { user: { id: ownerId.toString(), role: "client" } },
+      resFound,
+      (err) => assert.fail(err?.message),
+    );
+    assert.equal(resFound.statusCode, 200);
+    assert.equal(resFound.body.client._id.toString(), clientId.toString());
+
+    mockFind.mock.mockImplementation(async () => null);
+    const resEmpty = makeRes();
+    await getMyClientProfile(
+      { user: { id: ownerId.toString(), role: "client" } },
+      resEmpty,
+      (err) => assert.fail(err?.message),
+    );
+    assert.equal(resEmpty.statusCode, 200);
+    assert.equal(resEmpty.body.client, null);
   });
 });

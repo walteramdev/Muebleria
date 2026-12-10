@@ -10,6 +10,7 @@ clientRouter.get(
   authorizeRoles("employee", "manager", "admin"),
   clientController.getClients,
 );
+clientRouter.get("/me", protect, clientController.getMyClientProfile);
 clientRouter.get("/:id", protect, clientController.getClientById);
 
 clientRouter.post("/", protect, clientController.createClient);

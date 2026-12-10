@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { API_BASE_URL } from "../config";
 
 function LoginPage({ onLoginSuccess }) {
@@ -128,6 +129,28 @@ function LoginPage({ onLoginSuccess }) {
             >
               {loading ? "Cargando..." : "Acceder"}
             </button>
+
+            <p
+              style={{
+                marginTop: "16px",
+                marginBottom: 0,
+                textAlign: "center",
+                fontSize: "0.9rem",
+                color: "rgba(255, 248, 242, 0.85)",
+              }}
+            >
+              ¿Todavía no tenés cuenta?{" "}
+              <Link
+                to="/registrarse"
+                style={{
+                  color: "#fff8f2",
+                  fontWeight: 600,
+                  textDecoration: "underline",
+                }}
+              >
+                Crear cuenta
+              </Link>
+            </p>
           </form>
         </div>
       </section>
