@@ -14,6 +14,7 @@ import CatalogPage from "./features/products/components/CatalogPage.jsx";
 import ProductDetailPage from "./features/products/components/ProductDetailPage.jsx";
 import ProductForm from "./features/products/components/ProductForm.jsx";
 import SalesPage from "./features/sales/components/SalesPage.jsx";
+import StaffPanelPage from "./features/dashboard/components/StaffPanelPage.jsx";
 import CartPage from "./features/cart/CartPage.jsx";
 import HomePage from "./pages/HomePage.jsx";
 import AboutPage from "./pages/AboutPage.jsx";
@@ -277,15 +278,17 @@ function AppContent() {
               ? "catalog"
               : location.pathname === "/ventas"
                 ? "sales"
-                : location.pathname === "/nosotros"
-                  ? "about"
-                  : location.pathname === "/contacto"
-                    ? "contact"
-                    : location.pathname === "/carrito"
-                      ? "cart"
-                      : location.pathname === "/iniciar-sesion"
-                        ? "login"
-                        : ""
+                : location.pathname === "/gestion"
+                  ? "management"
+                  : location.pathname === "/nosotros"
+                    ? "about"
+                    : location.pathname === "/contacto"
+                      ? "contact"
+                      : location.pathname === "/carrito"
+                        ? "cart"
+                        : location.pathname === "/iniciar-sesion"
+                          ? "login"
+                          : ""
         }
         isOverlay
         currentUser={user}
@@ -346,6 +349,14 @@ function AppContent() {
           element={
             <ProtectedRoute allowedRoles={["employee", "manager", "admin"]}>
               <SalesPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/gestion"
+          element={
+            <ProtectedRoute allowedRoles={["manager", "admin"]}>
+              <StaffPanelPage />
             </ProtectedRoute>
           }
         />

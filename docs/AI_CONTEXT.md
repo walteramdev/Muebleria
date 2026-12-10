@@ -28,8 +28,8 @@ No existe `package.json` en la raíz; `backend/` y `client/` se gestionan de for
 - `client/` — SPA React + Vite:
   - Punto de entrada: `client/index.html:17` → `client/src/main.jsx` → `client/src/App.jsx` `[VERIFICADO]`.
   - Autenticación cliente ubicada **fuera de `src/`**: `client/auth/AuthContext.js` y `client/auth/AuthProvider.jsx` `[VERIFICADO]`.
-  - Bajo `client/src/`: `components/home/`, `context/`, `features/` (`cart`, `products`, `sales`, `users/admin`), `layouts/`, `pages/`, `services/`, `styles/`, `utils/`.
-  - **10 directorios vacíos planificados (`.gitkeep`) sin implementar:** `assets`, `components/common`, `components/ui`, `features/auth/{components,hooks}`, `features/dashboard/components`, `features/inventory`, `features/stock`, `features/users/{clients,employee}` `[VERIFICADO: AUD-068]`.
+  - Bajo `client/src/`: `components/home/`, `context/`, `features/` (`cart`, `dashboard`, `products`, `sales`, `users/admin`), `layouts/`, `pages/`, `services/`, `styles/`, `utils/`.
+  - **9 directorios vacíos planificados (`.gitkeep`) sin implementar:** `assets`, `components/common`, `components/ui`, `features/auth/{components,hooks}`, `features/inventory`, `features/stock`, `features/users/{clients,employee}` `[VERIFICADO: AUD-068]`.
 - `docs/` — Documentación de auditoría y contexto técnico (`docs/audit/AUDIT_LOG.md`, `docs/AI_CONTEXT.md`).
 
 ---
@@ -129,16 +129,17 @@ No existe `package.json` en la raíz; `backend/` y `client/` se gestionan de for
 | | `PUT /api/clients/:id/administrative` | `protect`, `manager`/`admin` | No | Whitelist incluye `nationalId`, `notes` |
 | | `DELETE /api/clients/:id` | `protect`, `manager`/`admin` | No | Soft delete |
 | | `PUT /api/clients/:id/{activate,deactivate,suspend}` | `protect`, `manager`/`admin` | No | 3 endpoints; falta `"blocked"` (`AUD-023`) |
-| **Employees** | `GET /` | `protect`, `employee`/`manager`/`admin` | Sí (`SalesPage.jsx`) | Protegida en Bloque P0 (`AUD-025` resuelto) |
+| **Employees** | `GET /` | `protect`, `employee`/`manager`/`admin` | Sí (`SalesPage.jsx`, `StaffPanelPage.jsx`) | Protegida en Bloque P0 (`AUD-025` resuelto) |
 | | `GET /:id`, `POST /`, `PUT /:id`, `DELETE /:id`, `PUT /:id/{activate,deactivate,suspend}` | `protect`, `manager`/`admin` | No | Protegidas en Bloque P0 (`AUD-025` resuelto) |
-| **Orders** | `GET /api/orders` | `protect`, `client`/`manager`/`admin` | No | `manager`/`admin` ven todos; `client` solo los propios (`AUD-030` parcial) |
-| | `GET /api/orders/:orderId` | `protect`, `client`/`manager`/`admin` | No | Valida propiedad si es `client` |
+| **Orders** | `GET /api/orders` | `protect`, `client`/`manager`/`admin` | **Sí (`StaffPanelPage.jsx`)** | `manager`/`admin` ven todos; `client` solo los propios (`AUD-030` parcial) |
+| | `GET /api/orders/:orderId` | `protect`, `client`/`manager`/`admin` | No *(helper listo en `orderService.js`)* | Valida propiedad si es `client` |
 | | `POST /api/orders` | `protect`, `client` | **Sí (`CartPage.jsx`)** | No descuenta stock; deriva `client` desde `req.user.id` (activo) y bloquea descuentos del body (`AUD-035`, `AUD-060`) |
-| | `PATCH /api/orders/:orderId/payment` | `protect`, `manager`/`admin` | No | Aprobación/actualización manual de `payment.status` (`paid`/`failed`/`refunded`, `AUD-034`) |
-| | `POST /api/orders/:orderId/confirm` | `protect`, `manager`/`admin` | No | Transacción: verifica `Employee` activo, exige `payment.status === "paid"`, e imputa a caja abierta si `payment.method === "cash"` (`AUD-033`) |
-| **Sales** | `GET /api/sales`, `GET /api/sales/:id` | `protect`, `employee`/`manager`/`admin` | No | Listado y detalle poblados (`AUD-030` parcial) |
+| | `PATCH /api/orders/:orderId/payment` | `protect`, `manager`/`admin` | **Sí (`StaffPanelPage.jsx`)** | Aprobación/actualización manual de `payment.status` (`paid`/`failed`/`refunded`, `AUD-034`) |
+| | `POST /api/orders/:orderId/confirm` | `protect`, `manager`/`admin` | **Sí (`StaffPanelPage.jsx`)** | Transacción: verifica `Employee` activo, exige `payment.status === "paid"`, e imputa a caja abierta si `payment.method === "cash"` (`AUD-033`) |
+| **Sales** | `GET /api/sales` | `protect`, `employee`/`manager`/`admin` | **Sí (`StaffPanelPage.jsx`)** | Listado poblado (`AUD-030` parcial) |
+| | `GET /api/sales/:id` | `protect`, `employee`/`manager`/`admin` | No *(helper listo en `saleService.js`)* | Detalle poblado (`AUD-030` parcial) |
 | | `POST /api/sales` | `protect`, `employee`/`manager`/`admin` | Sí (`SalesPage.jsx`) | Transacción: exige caja abierta, valida `nonCashPaid <= total`, calcula `change`, descuenta stock, guarda `Sale` y registra efectivo neto en caja (`AUD-037`, `AUD-038`) |
-| **CashRegister** | `GET /api/cash-registers` | `protect`, `manager`/`admin` | No | Historial completo de cajas con `openedBy`/`closedBy` (`AUD-041`) |
+| **CashRegister** | `GET /api/cash-registers` | `protect`, `manager`/`admin` | **Sí (`StaffPanelPage.jsx`)** | Historial completo de cajas con `openedBy`/`closedBy` (`AUD-041`) |
 | | `POST /api/cash-registers/open` | `protect`, `manager`/`admin` | **Sí (`SalesPage.jsx`)** | 409 si ya hay una caja abierta (protegido por índice único parcial) |
 | | `GET /api/cash-registers/open` | `protect`, `employee`/`manager`/`admin` | **Sí (`SalesPage.jsx`)** | Devuelve caja abierta o `null` |
 | | `POST /api/cash-registers/expense` | `protect`, `manager`/`admin` | **Sí (`SalesPage.jsx`)** | Registra movimiento `type: "expense"` |

@@ -31,6 +31,13 @@ export const getOpenCashRegister = async () => {
   return handleResponse(response);
 };
 
+export const getCashRegisters = async () => {
+  const response = await fetch(BASE_URL, {
+    credentials: "include",
+  });
+  return handleResponse(response);
+};
+
 export const openCashRegister = async (openingAmount) => {
   const response = await fetch(`${BASE_URL}/open`, {
     method: "POST",

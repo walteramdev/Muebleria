@@ -178,6 +178,7 @@ const Header = ({
   const canAccessSales = ["employee", "manager", "admin"].includes(
     currentUser?.role,
   );
+  const canAccessManagement = ["manager", "admin"].includes(currentUser?.role);
 
   const isActive = (view) => activeView === view;
   return (
@@ -233,6 +234,15 @@ const Header = ({
               onClick={handleNavClick("/ventas")}
             >
               Ventas
+            </button>
+          )}
+          {canAccessManagement && (
+            <button
+              type="button"
+              className={isActive("management") ? "active" : ""}
+              onClick={handleNavClick("/gestion")}
+            >
+              Gestión
             </button>
           )}
           <button
@@ -454,6 +464,11 @@ const Header = ({
         {canAccessSales && (
           <button type="button" onClick={handleNavClick("/ventas")}>
             Ventas
+          </button>
+        )}
+        {canAccessManagement && (
+          <button type="button" onClick={handleNavClick("/gestion")}>
+            Gestión
           </button>
         )}
         <button type="button" onClick={handleNavClick("/contacto")}>
