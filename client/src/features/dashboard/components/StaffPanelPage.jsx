@@ -1,6 +1,5 @@
 import { useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { AuthContext } from "../../../../auth/AuthContext";
-import { API_BASE_URL } from "../../../config";
 import { formatPrice } from "../../../utils/formatters";
 import {
   getOrders,
@@ -9,6 +8,12 @@ import {
 } from "../../../services/orderService";
 import { getSales } from "../../../services/saleService";
 import { getCashRegisters } from "../../../services/cashRegisterService";
+import { getUsers } from "../../../services/userService";
+import { getEmployees } from "../../../services/employeeService";
+import { getClients } from "../../../services/clientService";
+import UsersManagementTab from "./UsersManagementTab";
+import EmployeesManagementTab from "./EmployeesManagementTab";
+import ClientsManagementTab from "./ClientsManagementTab";
 import "./StaffPanelPage.css";
 
 const PAYMENT_METHOD_LABELS = {
@@ -67,7 +72,9 @@ const StaffPanelPage = () => {
   const [orders, setOrders] = useState([]);
   const [sales, setSales] = useState([]);
   const [cashRegisters, setCashRegisters] = useState([]);
-  const [employees, setEmployees] = useState([]);
+  const [allEmployees, setAllEmployees] = useState([]);
+  const [users, setUsers] = useState([]);
+  const [clients, setClients] = useState([]);
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -76,22 +83,15 @@ const StaffPanelPage = () => {
   const [selectedEmployeeByOrder, setSelectedEmployeeByOrder] = useState({});
 
   const fetchAllPanelData = useCallback(async () => {
-    const [ordersRes, salesRes, cashRes, empRes] = await Promise.all([
-      getOrders(),
-      getSales(),
-      getCashRegisters(),
-      fetch(`${API_BASE_URL}/employees`, { credentials: "include" }).then(
-        async (res) => {
-          const data = await res.json().catch(() => null);
-          if (!res.ok) {
-            throw new Error(
-              data?.message || data?.error || "No se pudieron cargar empleados.",
-            );
-          }
-          return data ?? {};
-        },
-      ),
-    ]);
+    const [ordersRes, salesRes, cashRes, empRes, usersRes, clientsRes] =
+      await Promise.all([
+        getOrders(),
+        getSales(),
+        getCashRegisters(),
+        getEmployees(),
+        getUsers(),
+        getClients(),
+      ]);
 
     return {
       orders: Array.isArray(ordersRes?.orders) ? ordersRes.orders : [],
@@ -99,9 +99,9 @@ const StaffPanelPage = () => {
       cashRegisters: Array.isArray(cashRes?.cashRegisters)
         ? cashRes.cashRegisters
         : [],
-      employees: Array.isArray(empRes?.employees)
-        ? empRes.employees.filter((emp) => emp.status === "active")
-        : [],
+      employees: Array.isArray(empRes?.employees) ? empRes.employees : [],
+      users: Array.isArray(usersRes?.users) ? usersRes.users : [],
+      clients: Array.isArray(clientsRes?.clients) ? clientsRes.clients : [],
     };
   }, []);
 
@@ -113,7 +113,9 @@ const StaffPanelPage = () => {
       setOrders(data.orders);
       setSales(data.sales);
       setCashRegisters(data.cashRegisters);
-      setEmployees(data.employees);
+      setAllEmployees(data.employees);
+      setUsers(data.users);
+      setClients(data.clients);
     } catch (err) {
       setError(err.message || "Error al cargar los datos del panel.");
     } finally {
@@ -133,7 +135,9 @@ const StaffPanelPage = () => {
         setOrders(data.orders);
         setSales(data.sales);
         setCashRegisters(data.cashRegisters);
-        setEmployees(data.employees);
+        setAllEmployees(data.employees);
+        setUsers(data.users);
+        setClients(data.clients);
       } catch (err) {
         if (!isMounted) return;
         setError(err.message || "Error al cargar los datos del panel.");
@@ -148,6 +152,11 @@ const StaffPanelPage = () => {
       isMounted = false;
     };
   }, [fetchAllPanelData]);
+
+  const employees = useMemo(
+    () => allEmployees.filter((emp) => emp.status === "active"),
+    [allEmployees],
+  );
 
   const defaultEmployeeId = useMemo(() => {
     if (!employees.length) return "";
@@ -232,7 +241,8 @@ const StaffPanelPage = () => {
         <div>
           <h1>Panel de Gestión</h1>
           <p className="panel-subtitle">
-            Administrá pedidos web, historial de ventas y cierres de caja.
+            Administrá pedidos web, ventas, cajas, usuarios, empleados y
+            clientes.
           </p>
         </div>
         <button
@@ -249,23 +259,62 @@ const StaffPanelPage = () => {
         <button
           type="button"
           className={`panel-tab ${activeTab === "orders" ? "is-active" : ""}`}
-          onClick={() => setActiveTab("orders")}
+          onClick={() => {
+            setActiveTab("orders");
+            setFeedback(null);
+          }}
         >
           Pedidos web ({orders.length})
         </button>
         <button
           type="button"
           className={`panel-tab ${activeTab === "sales" ? "is-active" : ""}`}
-          onClick={() => setActiveTab("sales")}
+          onClick={() => {
+            setActiveTab("sales");
+            setFeedback(null);
+          }}
         >
           Ventas ({sales.length})
         </button>
         <button
           type="button"
           className={`panel-tab ${activeTab === "cash" ? "is-active" : ""}`}
-          onClick={() => setActiveTab("cash")}
+          onClick={() => {
+            setActiveTab("cash");
+            setFeedback(null);
+          }}
         >
-          Historial de Cajas ({cashRegisters.length})
+          Cajas ({cashRegisters.length})
+        </button>
+        <button
+          type="button"
+          className={`panel-tab ${activeTab === "users" ? "is-active" : ""}`}
+          onClick={() => {
+            setActiveTab("users");
+            setFeedback(null);
+          }}
+        >
+          Usuarios ({users.length})
+        </button>
+        <button
+          type="button"
+          className={`panel-tab ${activeTab === "employees" ? "is-active" : ""}`}
+          onClick={() => {
+            setActiveTab("employees");
+            setFeedback(null);
+          }}
+        >
+          Empleados ({allEmployees.length})
+        </button>
+        <button
+          type="button"
+          className={`panel-tab ${activeTab === "clients" ? "is-active" : ""}`}
+          onClick={() => {
+            setActiveTab("clients");
+            setFeedback(null);
+          }}
+        >
+          Clientes ({clients.length})
         </button>
       </nav>
 
@@ -524,7 +573,7 @@ const StaffPanelPage = () => {
             </div>
           )}
         </section>
-      ) : (
+      ) : activeTab === "cash" ? (
         <section className="panel-section">
           {cashRegisters.length === 0 ? (
             <p className="panel-empty">No hay cajas registradas todavía.</p>
@@ -639,6 +688,27 @@ const StaffPanelPage = () => {
             </div>
           )}
         </section>
+      ) : activeTab === "users" ? (
+        <UsersManagementTab
+          users={users}
+          currentUser={user}
+          onRefresh={refreshData}
+          onFeedback={setFeedback}
+        />
+      ) : activeTab === "employees" ? (
+        <EmployeesManagementTab
+          employees={allEmployees}
+          users={users}
+          currentUser={user}
+          onRefresh={refreshData}
+          onFeedback={setFeedback}
+        />
+      ) : (
+        <ClientsManagementTab
+          clients={clients}
+          onRefresh={refreshData}
+          onFeedback={setFeedback}
+        />
       )}
     </main>
   );

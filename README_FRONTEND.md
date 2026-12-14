@@ -18,11 +18,11 @@ Lo que el frontend **sí tiene conectado al backend hoy**:
 - **Autenticación y Portal de Cliente (`/iniciar-sesion`, `/registrarse`, `/mi-cuenta`):** `AuthProvider.jsx` alineado con cookies HTTP-only (`POST /api/users/login`, `GET /api/users/check-session`, `POST /api/users/logout` con `credentials: "include"`). `RegisterPage.jsx` conecta `POST /api/users/register` con auto-login y redirección a `/mi-cuenta`. `ClientAccountPage.jsx` (`role === "client"`, accesible desde **Mi cuenta** en `Header`) conecta `GET /api/clients/me`, `POST /api/clients`, `PUT /api/clients/:id/profile` y `GET /api/orders` (perfil de envío y seguimiento de pedidos web).
 - **Contacto (`/contacto`):** `ContactPage.jsx` conectado a `POST /api/contact/send` (`{ name, message }`) + enlace directo a WhatsApp.
 - **POS de ventas y Caja (`/ventas`):** `SalesPage.jsx` (accesible desde `Header` para `employee`/`manager`/`admin`) conectado a `GET /api/products`, `GET /api/employees`, `GET /api/clients`, `POST /api/sales` y los endpoints operativos de `/api/cash-registers` vía `cashRegisterService.js` (panel integrado de apertura, gastos y cierre con arqueo para `manager`/`admin`, fórmula de vuelto alineada con backend y tope de cantidad contra stock).
-- **Panel de Gestión Staff (`/gestion`):** `StaffPanelPage.jsx` (accesible desde `Header` para `manager`/`admin`) conectado a `GET /api/orders`, `PATCH /api/orders/:orderId/payment`, `POST /api/orders/:orderId/confirm`, `GET /api/employees`, `GET /api/sales` y `GET /api/cash-registers` (3 solapas: pedidos web con aprobación de pago y confirmación con selección de empleado, historial de ventas con KPIs e historial de cajas con arqueo y movimientos desplegables).
+- **Panel de Gestión Staff (`/gestion`):** `StaffPanelPage.jsx` (accesible desde `Header` para `manager`/`admin`) con 6 solapas: **Pedidos web** (`GET/PATCH payment/POST confirm /api/orders`), **Ventas** (`GET /api/sales` con KPIs), **Cajas** (`GET /api/cash-registers` con arqueo y movimientos), **Usuarios** (`GET/POST/PUT/PATCH role/DELETE /api/users` respetando jerarquía RBAC), **Empleados** (`GET/POST/PUT/estados/DELETE /api/employees`) y **Clientes** (`GET/PUT administrative/estados/DELETE /api/clients`).
 - **Carrito y checkout (`/carrito`):** `CartPage.jsx` conectado a `GET /api/clients/me` y `POST /api/orders` (para `role === "client"` autenticado, guiando a `/mi-cuenta` si falta completar perfil y enlazando a **Ver mis pedidos** tras confirmar) + botón de consulta por WhatsApp y vaciado de carrito; `CartProvider` valida `stock > 0` y `CartItem` protege imágenes faltantes.
 
 Lo que **sigue incompleto o en estado prototipo**:
-- **ABM visual de usuarios, clientes (vista staff) y empleados:** sin pantallas implementadas (`22 / 52` endpoints del backend sin UI; `30 / 52` conectados).
+- **Endpoints auxiliares sin vista dedicada (`6 / 52` sin UI; `46 / 52` conectados):** `GET /api/users/profile`, `PATCH /api/users/:id/restore` (papelera de usuarios), `GET /api/clients/:id`, `GET /api/employees/:id`, `GET /api/orders/:orderId` y `GET /api/sales/:id` (las listas ya muestran la información completa en `/gestion` y `/mi-cuenta`).
 - **Datos mock eliminados:** `mockData.js` fue eliminado; `App.jsx`, `HomePage.jsx` y `ProductForm.jsx` arrancan en `[]` y consumen exclusivamente categorías reales de BD.
 
 ---
@@ -62,10 +62,10 @@ Lo que **sigue incompleto o en estado prototipo**:
 - `client/src/features/products/components/` — `CatalogPage.jsx`, `ProductDetailPage.jsx`, `ProductForm.jsx`, `ProductGrid.jsx`, `ProductCard.jsx`, `CatalogCollectionHeader.jsx`, `CatalogPagination.jsx`.
 - `client/src/features/cart/` — `CartPage.jsx`, `CartItem.jsx`.
 - `client/src/features/sales/components/SalesPage.jsx` — Interfaz POS.
-- `client/src/features/dashboard/components/StaffPanelPage.jsx` — Panel de gestión staff (`/gestion`: pedidos web, historial de ventas e historial de cajas).
+- `client/src/features/dashboard/components/` — `StaffPanelPage.jsx`, `UsersManagementTab.jsx`, `EmployeesManagementTab.jsx`, `ClientsManagementTab.jsx` (`/gestion`).
 - `client/src/features/users/clients/ClientAccountPage.jsx` — Portal de cliente (`/mi-cuenta`: perfil de envío y seguimiento de pedidos).
 - `client/src/features/users/admin/ProtectedRoute.jsx` — Guardia de ruta autenticada.
-- `client/src/services/` — `productService.js`, `categoryService.js`, `cashRegisterService.js`, `orderService.js`, `saleService.js`, `clientService.js`.
+- `client/src/services/` — `productService.js`, `categoryService.js`, `cashRegisterService.js`, `orderService.js`, `saleService.js`, `clientService.js`, `userService.js`, `employeeService.js`.
 - `client/src/utils/` — `formatters.js` (precios `ARS`), `categoryHelpers.js` (lectura segura de `category` poblado/`ObjectId`).
 - `client/src/styles/` — Hojas CSS globales por vista/componente (`App.css` de plantilla Vite eliminado en Bloque P3).
 

@@ -359,8 +359,144 @@
   margin: 0.5rem 0;
 }
 
+.panel-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-bottom: 0.9rem;
+}
+
+.panel-search {
+  flex: 1 1 260px;
+  max-width: 420px;
+  padding: 0.58rem 0.85rem;
+  border-radius: 0.55rem;
+  border: 1px solid rgba(139, 115, 96, 0.4);
+  background: #fff;
+  color: #2d2a26;
+  font-size: 0.92rem;
+}
+
+.panel-form-card {
+  background: #fffaf4;
+  border: 1px solid rgba(217, 179, 130, 0.55);
+  border-radius: 0.75rem;
+  padding: 1.15rem 1.25rem;
+  margin-bottom: 1.2rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.panel-form-card h3 {
+  margin: 0;
+  font-size: 1.08rem;
+  color: #2d2a26;
+}
+
+.panel-form-hint {
+  margin: 0;
+  color: #6e6259;
+  font-size: 0.9rem;
+}
+
+.panel-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.85rem 1rem;
+}
+
+.panel-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.panel-field--full {
+  grid-column: 1 / -1;
+}
+
+.panel-field span {
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: #4a443f;
+}
+
+.panel-field input,
+.panel-field select,
+.panel-field textarea {
+  width: 100%;
+  padding: 0.55rem 0.75rem;
+  border-radius: 0.5rem;
+  border: 1px solid rgba(139, 115, 96, 0.4);
+  background: #fff;
+  color: #2d2a26;
+  font-size: 0.92rem;
+  font-family: inherit;
+  box-sizing: border-box;
+}
+
+.panel-inline-edit {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid #f0e8df;
+}
+
+.panel-note {
+  margin: 0;
+  font-size: 0.9rem;
+  color: #5c5148;
+  background: #fffaf4;
+  padding: 0.55rem 0.8rem;
+  border-radius: 0.5rem;
+}
+
+.panel-btn--secondary {
+  background: #f5efe6;
+  color: #3e2723;
+  border: 1px solid rgba(139, 115, 96, 0.35);
+}
+
+.panel-btn--warning {
+  background: rgba(217, 155, 67, 0.2);
+  color: #8f5b00;
+}
+
+.panel-btn--danger-solid {
+  background: #c95d4e;
+  color: #fff;
+}
+
+.panel-badge--role-admin {
+  background: rgba(45, 42, 38, 0.14);
+  color: #2d2a26;
+}
+
+.panel-badge--role-manager {
+  background: rgba(140, 109, 79, 0.2);
+  color: #5c4026;
+}
+
+.panel-badge--role-employee {
+  background: rgba(37, 99, 235, 0.14);
+  color: #1d4ed8;
+}
+
+.panel-badge--role-client {
+  background: rgba(107, 114, 128, 0.14);
+  color: #374151;
+}
+
 @media (max-width: 720px) {
   .panel-container {
     padding-top: 7.5rem;
+  }
+
+  .panel-form-grid {
+    grid-template-columns: 1fr;
   }
 }

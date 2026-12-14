@@ -87,3 +87,42 @@ export const updateMyClientProfile = async (
 
   return parseResponse(response, "No se pudo actualizar tu perfil de cliente.");
 };
+
+export const getClients = async () => {
+  const response = await fetch(`${API_BASE_URL}/clients`, {
+    credentials: "include",
+  });
+  return parseResponse(response, "No se pudieron cargar los clientes.");
+};
+
+export const updateClientAdministrative = async (clientId, payload) => {
+  const response = await fetch(
+    `${API_BASE_URL}/clients/${clientId}/administrative`,
+    {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify(payload),
+    },
+  );
+  return parseResponse(
+    response,
+    "No se pudieron actualizar los datos administrativos del cliente.",
+  );
+};
+
+export const changeClientStatus = async (clientId, action) => {
+  const response = await fetch(`${API_BASE_URL}/clients/${clientId}/${action}`, {
+    method: "PUT",
+    credentials: "include",
+  });
+  return parseResponse(response, "No se pudo cambiar el estado del cliente.");
+};
+
+export const deleteClient = async (clientId) => {
+  const response = await fetch(`${API_BASE_URL}/clients/${clientId}`, {
+    method: "DELETE",
+    credentials: "include",
+  });
+  return parseResponse(response, "No se pudo eliminar el cliente.");
+};

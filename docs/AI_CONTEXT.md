@@ -107,11 +107,11 @@ No existe `package.json` en la raíz; `backend/` y `client/` se gestionan de for
 | | `POST /api/users/logout` | Pública | Sí (`AuthProvider.jsx`) | Limpia cookie incluso si el token expiró (`AUD-012` resuelto) |
 | | `GET /api/users/check-session` | `protect` | Sí (`AuthProvider.jsx`) | Devuelve `{ user: req.user }` con `email` y rol frescos de BD (`AUD-007`, `AUD-015`) |
 | | `GET /api/users/profile` | `protect` | No | Devuelve `req.user` |
-| | `GET /api/users` | `protect`, `manager`/`admin` | No | `admin` ve todos; `manager` solo `client`/`employee` (`AUD-011`) |
-| | `POST /api/users` | `protect`, `manager`/`admin` | No | Alta controlada por jerarquía (`manager` solo `client`/`employee`; `admin` todos — `AUD-011`) |
-| | `PUT /api/users/:id` | `protect`, `manager`/`admin` | No | Jerarquía estricta (`manager` no edita `manager`/`admin` — `AUD-010`) |
-| | `PATCH /api/users/:id/role` | `protect`, `admin` | No | Cambio de rol (impide auto-cambio — `AUD-011`) |
-| | `DELETE /api/users/:id` | `protect`, `manager`/`admin` | No | Soft delete + `isActive: false`, jerarquía estricta e impide auto-eliminación (`AUD-010`) |
+| | `GET /api/users` | `protect`, `manager`/`admin` | **Sí (`UsersManagementTab.jsx`)** | `admin` ve todos; `manager` solo `client`/`employee` (`AUD-011`) |
+| | `POST /api/users` | `protect`, `manager`/`admin` | **Sí (`UsersManagementTab.jsx`)** | Alta controlada por jerarquía (`manager` solo `client`/`employee`; `admin` todos — `AUD-011`) |
+| | `PUT /api/users/:id` | `protect`, `manager`/`admin` | **Sí (`UsersManagementTab.jsx`)** | Jerarquía estricta (`manager` no edita `manager`/`admin` — `AUD-010`) |
+| | `PATCH /api/users/:id/role` | `protect`, `admin` | **Sí (`UsersManagementTab.jsx`)** | Cambio de rol (impide auto-cambio — `AUD-011`) |
+| | `DELETE /api/users/:id` | `protect`, `manager`/`admin` | **Sí (`UsersManagementTab.jsx`)** | Soft delete + `isActive: false`, jerarquía estricta e impide auto-eliminación (`AUD-010`) |
 | | `PATCH /api/users/:id/restore` | `protect`, `admin` | No | Restaura soft delete + `isActive: true` |
 | **Products** | `GET /api/products` | Pública | Sí (`HomePage`, `CatalogPage`, `SalesPage`) | Sin paginación (`AUD-021`) |
 | | `GET /api/products/:id` | Pública | Sí (`ProductDetailPage`, `ProductForm`) | Valida `ObjectId` y filtra `isDeleted: false` (`AUD-018` resuelto) |
@@ -127,11 +127,12 @@ No existe `package.json` en la raíz; `backend/` y `client/` se gestionan de for
 | | `GET /api/clients/:id` | `protect` | No | Autoriza `employee`/`manager`/`admin` o dueño (`AUD-022` resuelto) |
 | | `POST /api/clients` | `protect` | **Sí (`ClientAccountPage.jsx`)** | Vincula a `req.user.id` |
 | | `PUT /api/clients/:id/profile` | `protect` | **Sí (`ClientAccountPage.jsx`)** | Solo dueño; rechaza campos extra con 403 |
-| | `PUT /api/clients/:id/administrative` | `protect`, `manager`/`admin` | No | Whitelist incluye `nationalId`, `notes` |
-| | `DELETE /api/clients/:id` | `protect`, `manager`/`admin` | No | Soft delete |
-| | `PUT /api/clients/:id/{activate,deactivate,suspend}` | `protect`, `manager`/`admin` | No | 3 endpoints; falta `"blocked"` (`AUD-023`) |
+| | `PUT /api/clients/:id/administrative` | `protect`, `manager`/`admin` | **Sí (`ClientsManagementTab.jsx`)** | Whitelist incluye `nationalId`, `notes` |
+| | `DELETE /api/clients/:id` | `protect`, `manager`/`admin` | **Sí (`ClientsManagementTab.jsx`)** | Soft delete |
+| | `PUT /api/clients/:id/{activate,deactivate,suspend}` | `protect`, `manager`/`admin` | **Sí (`ClientsManagementTab.jsx`)** | 3 endpoints; falta `"blocked"` (`AUD-023`) |
 | **Employees** | `GET /` | `protect`, `employee`/`manager`/`admin` | Sí (`SalesPage.jsx`, `StaffPanelPage.jsx`) | Protegida en Bloque P0 (`AUD-025` resuelto) |
-| | `GET /:id`, `POST /`, `PUT /:id`, `DELETE /:id`, `PUT /:id/{activate,deactivate,suspend}` | `protect`, `manager`/`admin` | No | Protegidas en Bloque P0 (`AUD-025` resuelto) |
+| | `GET /:id` | `protect`, `manager`/`admin` | No | Protegida en Bloque P0 (`AUD-025` resuelto) |
+| | `POST /`, `PUT /:id`, `DELETE /:id`, `PUT /:id/{activate,deactivate,suspend}` | `protect`, `manager`/`admin` | **Sí (`EmployeesManagementTab.jsx`)** | Protegidas en Bloque P0 y jerarquía RBAC P4 (`AUD-025`, `AUD-026`) |
 | **Orders** | `GET /api/orders` | `protect`, `client`/`manager`/`admin` | **Sí (`StaffPanelPage.jsx`, `ClientAccountPage.jsx`)** | `manager`/`admin` ven todos; `client` solo los propios (`AUD-030` parcial) |
 | | `GET /api/orders/:orderId` | `protect`, `client`/`manager`/`admin` | No *(helper listo en `orderService.js`)* | Valida propiedad si es `client` |
 | | `POST /api/orders` | `protect`, `client` | **Sí (`CartPage.jsx`)** | No descuenta stock; deriva `client` desde `req.user.id` (activo) y bloquea descuentos del body (`AUD-035`, `AUD-060`) |
