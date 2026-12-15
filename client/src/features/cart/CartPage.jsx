@@ -2,11 +2,19 @@ import { useContext, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { CartContext } from "../../context/CartContext";
 import { AuthContext } from "../../../auth/AuthContext";
-import { API_BASE_URL } from "../../config";
 import { getMyClientProfile } from "../../services/clientService";
+import { createOrder, getOrders } from "../../services/orderService";
+import {
+  getBankInfo,
+  createMercadoPagoPreference,
+} from "../../services/paymentService";
 import { formatPrice } from "../../utils/formatters";
 import CartItem from "./CartItem";
+import TransferReceiptPanel from "./TransferReceiptPanel";
 import "../../styles/components/cart.css";
+
+const STALE_PENDING_HOURS = 24;
+const STALE_PENDING_MS = STALE_PENDING_HOURS * 60 * 60 * 1000;
 
 const CartPage = () => {
   const {
@@ -23,8 +31,12 @@ const CartPage = () => {
 
   const [paymentMethod, setPaymentMethod] = useState("transfer");
   const [submitting, setSubmitting] = useState(false);
+  const [redirectingMp, setRedirectingMp] = useState(false);
   const [orderError, setOrderError] = useState(null);
+  const [mpError, setMpError] = useState(null);
   const [createdOrder, setCreatedOrder] = useState(null);
+  const [bankInfo, setBankInfo] = useState(null);
+  const [stalePendingCount, setStalePendingCount] = useState(0);
   const [clientProfileState, setClientProfileState] = useState({
     checked: false,
     profile: null,
@@ -33,26 +45,42 @@ const CartPage = () => {
   const canCreateWebOrder = isAuthenticated && user?.role === "client";
 
   useEffect(() => {
-    if (!canCreateWebOrder) {
-      return;
-    }
-
     let isMounted = true;
 
-    const loadProfile = async () => {
+    const loadCartContext = async () => {
       try {
-        const profile = await getMyClientProfile();
-        if (isMounted) {
-          setClientProfileState({ checked: true, profile });
-        }
+        const info = await getBankInfo().catch(() => null);
+        if (isMounted) setBankInfo(info);
+
+        if (!canCreateWebOrder) return;
+
+        const [profile, ordersRes] = await Promise.all([
+          getMyClientProfile().catch(() => null),
+          getOrders().catch(() => null),
+        ]);
+
+        if (!isMounted) return;
+
+        setClientProfileState({ checked: true, profile });
+
+        const list = Array.isArray(ordersRes?.orders) ? ordersRes.orders : [];
+        const now = Date.now();
+        const staleCount = list.filter((ord) => {
+          if (ord.status !== "pending" || ord.payment?.status === "paid") {
+            return false;
+          }
+          const createdMs = new Date(ord.createdAt).getTime();
+          return Number.isFinite(createdMs) && now - createdMs >= STALE_PENDING_MS;
+        }).length;
+        setStalePendingCount(staleCount);
       } catch {
-        if (isMounted) {
+        if (isMounted && canCreateWebOrder) {
           setClientProfileState({ checked: true, profile: null });
         }
       }
     };
 
-    loadProfile();
+    loadCartContext();
 
     return () => {
       isMounted = false;
@@ -69,48 +97,59 @@ const CartPage = () => {
     clientProfileState.profile &&
     clientProfileState.profile.status !== "active";
 
+  const whatsappNumber = bankInfo?.whatsappNumber || "5493804660709";
+
   const generateWhatsAppUrl = () => {
     const lines = cartItems.map(
       (item) =>
         `- ${item.name} x${item.quantity} (${formatPrice(Number(item.price || 0) * item.quantity)})`,
     );
     const text = `¡Hola! Quisiera consultar por los siguientes productos de mi carrito:\n${lines.join("\n")}\n\nTotal estimado: ${formatPrice(totalPrice)}`;
-    return `https://wa.me/5493804660709?text=${encodeURIComponent(text)}`;
+    return `https://wa.me/${whatsappNumber}?text=${encodeURIComponent(text)}`;
+  };
+
+  const launchMercadoPagoCheckout = async (orderId) => {
+    setMpError(null);
+    setRedirectingMp(true);
+    try {
+      const pref = await createMercadoPagoPreference(orderId);
+      if (!pref?.initPoint) {
+        throw new Error("No se recibió el enlace de pago de Mercado Pago.");
+      }
+      window.location.assign(pref.initPoint);
+    } catch (err) {
+      setMpError(
+        err.message ||
+          "No se pudo abrir Mercado Pago. Podés reintentar desde acá o desde Mis pedidos.",
+      );
+      setRedirectingMp(false);
+    }
   };
 
   const handleCheckout = async () => {
     setOrderError(null);
+    setMpError(null);
     setCreatedOrder(null);
 
     if (cartItems.length === 0) return;
 
     try {
       setSubmitting(true);
-      const response = await fetch(`${API_BASE_URL}/orders`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "include",
-        body: JSON.stringify({
-          paymentMethod,
-          products: cartItems.map((item) => ({
-            product: item._id,
-            quantity: item.quantity,
-          })),
-        }),
+      const data = await createOrder({
+        paymentMethod,
+        products: cartItems.map((item) => ({
+          product: item._id,
+          quantity: item.quantity,
+        })),
       });
 
-      const data = await response.json().catch(() => null);
-
-      if (!response.ok) {
-        throw new Error(
-          data?.message ||
-            data?.error ||
-            "No se pudo registrar el pedido. Intentá nuevamente.",
-        );
-      }
-
-      setCreatedOrder(data?.order || { orderNumber: "Generado" });
+      const order = data?.order || { orderNumber: "Generado" };
+      setCreatedOrder(order);
       clearCart();
+
+      if (paymentMethod === "card" && order._id) {
+        await launchMercadoPagoCheckout(order._id);
+      }
     } catch (error) {
       setOrderError(error.message || "Error al confirmar el pedido.");
     } finally {
@@ -147,27 +186,124 @@ const CartPage = () => {
         )}
       </div>
 
+      {canCreateWebOrder && stalePendingCount > 0 && !createdOrder && (
+        <div
+          role="status"
+          style={{
+            marginTop: "16px",
+            padding: "12px 16px",
+            borderRadius: "10px",
+            background: "rgba(217, 119, 6, 0.12)",
+            borderLeft: "4px solid #d97706",
+            color: "#92400e",
+            fontSize: "0.92rem",
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            gap: "12px",
+            flexWrap: "wrap",
+          }}
+        >
+          <span>
+            Tenés{" "}
+            <strong>
+              {stalePendingCount === 1
+                ? "1 pedido pendiente de pago"
+                : `${stalePendingCount} pedidos pendientes de pago`}
+            </strong>{" "}
+            desde hace más de {STALE_PENDING_HOURS} hs. Podés completar el pago
+            o cancelarlo cuando quieras.
+          </span>
+          <Link
+            to="/mi-cuenta?tab=pedidos"
+            style={{ color: "#92400e", fontWeight: 700, textDecoration: "underline" }}
+          >
+            Ver mis pedidos
+          </Link>
+        </div>
+      )}
+
       {createdOrder && (
         <div
           role="status"
           style={{
             marginTop: "20px",
-            padding: "16px 20px",
+            padding: "18px 20px",
             borderRadius: "12px",
-            background: "rgba(46, 125, 50, 0.12)",
+            background: "rgba(46, 125, 50, 0.1)",
             borderLeft: "4px solid #2e7d32",
             color: "#1b5e20",
           }}
         >
-          <strong>¡Pedido registrado con éxito!</strong> Número de pedido:{" "}
-          <code>{createdOrder.orderNumber}</code>. Estado del pago:{" "}
-          <strong>{createdOrder.payment?.status || "pending"}</strong>.{" "}
-          <Link
-            to="/mi-cuenta?tab=pedidos"
-            style={{ color: "#1b5e20", fontWeight: 700, textDecoration: "underline" }}
-          >
-            Ver mis pedidos
-          </Link>
+          <p style={{ margin: "0 0 8px" }}>
+            <strong>¡Pedido registrado con éxito!</strong> Número de pedido:{" "}
+            <code>{createdOrder.orderNumber}</code> · Total:{" "}
+            <strong>{formatPrice(createdOrder.total)}</strong>.{" "}
+            <Link
+              to="/mi-cuenta?tab=pedidos"
+              style={{
+                color: "#1b5e20",
+                fontWeight: 700,
+                textDecoration: "underline",
+              }}
+            >
+              Ver mis pedidos
+            </Link>
+          </p>
+
+          {createdOrder.payment?.method === "card" && (
+            <div style={{ marginTop: "10px" }}>
+              {redirectingMp && (
+                <p style={{ margin: 0 }}>
+                  Redirigiendo de forma segura a Mercado Pago Checkout Pro...
+                </p>
+              )}
+              {mpError && (
+                <div
+                  role="alert"
+                  style={{
+                    marginTop: "8px",
+                    padding: "10px 12px",
+                    borderRadius: "8px",
+                    background: "rgba(201, 93, 78, 0.12)",
+                    borderLeft: "4px solid #c95d4e",
+                    color: "#9e3528",
+                  }}
+                >
+                  <p style={{ margin: "0 0 8px" }}>{mpError}</p>
+                  {createdOrder._id && (
+                    <button
+                      type="button"
+                      className="btn-primary"
+                      onClick={() => launchMercadoPagoCheckout(createdOrder._id)}
+                      disabled={redirectingMp}
+                      style={{ padding: "8px 16px", fontSize: "0.88rem" }}
+                    >
+                      Reintentar pago con Mercado Pago
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
+          {createdOrder.payment?.method === "transfer" && createdOrder._id && (
+            <TransferReceiptPanel
+              order={createdOrder}
+              bankInfo={bankInfo}
+              onReceiptSubmitted={(updated) => {
+                if (updated) setCreatedOrder(updated);
+              }}
+            />
+          )}
+
+          {createdOrder.payment?.method === "cash" && (
+            <p style={{ margin: "8px 0 0", color: "#2c241e", fontSize: "0.93rem" }}>
+              Presentá tu número de pedido <code>{createdOrder.orderNumber}</code>{" "}
+              en nuestro local para abonar en efectivo y retirar/coordinar la
+              entrega.
+            </p>
+          )}
         </div>
       )}
 
@@ -221,9 +357,23 @@ const CartPage = () => {
                   }}
                 >
                   <option value="transfer">Transferencia bancaria</option>
-                  <option value="card">Tarjeta</option>
+                  <option value="card">Tarjeta / Mercado Pago (Checkout Pro)</option>
                   <option value="cash">Efectivo en local</option>
                 </select>
+                <small
+                  style={{
+                    display: "block",
+                    marginTop: "6px",
+                    color: "#6b5b4e",
+                    fontSize: "0.82rem",
+                  }}
+                >
+                  {paymentMethod === "card"
+                    ? "Te redirigimos al sitio seguro de Mercado Pago (no guardamos datos de tu tarjeta)."
+                    : paymentMethod === "transfer"
+                      ? "Al confirmar verás los datos bancarios y podrás adjuntar tu comprobante."
+                      : "Confirmá el pedido y aboná en efectivo directamente en el local."}
+                </small>
               </div>
             )}
 
@@ -287,9 +437,15 @@ const CartPage = () => {
                   type="button"
                   className="btn-primary"
                   onClick={handleCheckout}
-                  disabled={submitting}
+                  disabled={submitting || redirectingMp}
                 >
-                  {submitting ? "Registrando pedido..." : "Confirmar pedido"}
+                  {submitting
+                    ? "Registrando pedido..."
+                    : redirectingMp
+                      ? "Abriendo Mercado Pago..."
+                      : paymentMethod === "card"
+                        ? "Pagar con Mercado Pago"
+                        : "Confirmar pedido"}
                 </button>
               ) : !isAuthenticated ? (
                 <Link

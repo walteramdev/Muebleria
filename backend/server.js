@@ -14,6 +14,7 @@ const orderRouter = require("./src/routes/orderRoutes");
 const saleRouter = require("./src/routes/saleRoutes");
 const employeeRouter = require("./src/routes/employeeRoutes");
 const cashRegisterRouter = require("./src/routes/cashRegisterRoutes");
+const paymentRouter = require("./src/routes/paymentRoutes");
 
 const loggerMiddleware = require("./src/middleware/loggerMiddleware");
 const cookieParser = require("cookie-parser");
@@ -149,6 +150,7 @@ app.use("/api/orders", orderRouter);
 app.use("/api/sales", saleRouter);
 app.use("/api/employees", employeeRouter);
 app.use("/api/cash-registers", cashRegisterRouter);
+app.use("/api/payments", paymentRouter);
 
 // Manejo centralizado para rutas inexistentes.
 app.use((req, res, next) => {

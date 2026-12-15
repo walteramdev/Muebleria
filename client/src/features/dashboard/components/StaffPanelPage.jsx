@@ -5,7 +5,9 @@ import {
   getOrders,
   updateOrderPayment,
   confirmOrder,
+  cancelOrder,
 } from "../../../services/orderService";
+import { syncMercadoPagoPayment } from "../../../services/paymentService";
 import { getSales } from "../../../services/saleService";
 import { getCashRegisters } from "../../../services/cashRegisterService";
 import { getUsers } from "../../../services/userService";
@@ -80,6 +82,7 @@ const StaffPanelPage = () => {
   const [error, setError] = useState(null);
   const [feedback, setFeedback] = useState(null);
   const [busyOrderId, setBusyOrderId] = useState(null);
+  const [confirmCancelOrderId, setConfirmCancelOrderId] = useState(null);
   const [selectedEmployeeByOrder, setSelectedEmployeeByOrder] = useState({});
 
   const fetchAllPanelData = useCallback(async () => {
@@ -235,6 +238,47 @@ const StaffPanelPage = () => {
     }
   };
 
+  const handleSyncOrderPayment = async (orderId) => {
+    setFeedback(null);
+    setBusyOrderId(orderId);
+    try {
+      const res = await syncMercadoPagoPayment(orderId);
+      setFeedback({
+        type: "success",
+        text: res.message || "Estado sincronizado con Mercado Pago.",
+      });
+      await refreshData();
+    } catch (err) {
+      setFeedback({
+        type: "error",
+        text: err.message || "No se pudo sincronizar con Mercado Pago.",
+      });
+    } finally {
+      setBusyOrderId(null);
+    }
+  };
+
+  const handleCancelOrder = async (orderId) => {
+    setFeedback(null);
+    setBusyOrderId(orderId);
+    try {
+      const res = await cancelOrder(orderId);
+      setFeedback({
+        type: "success",
+        text: res.message || "Pedido cancelado correctamente.",
+      });
+      setConfirmCancelOrderId(null);
+      await refreshData();
+    } catch (err) {
+      setFeedback({
+        type: "error",
+        text: err.message || "No se pudo cancelar el pedido.",
+      });
+    } finally {
+      setBusyOrderId(null);
+    }
+  };
+
   return (
     <main className="panel-container">
       <header className="panel-header">
@@ -342,6 +386,7 @@ const StaffPanelPage = () => {
               { key: "all", label: "Todos" },
               { key: "pending", label: "Pendientes" },
               { key: "confirmed", label: "Confirmados" },
+              { key: "cancelled", label: "Cancelados" },
             ].map((item) => (
               <button
                 key={item.key}
@@ -405,7 +450,56 @@ const StaffPanelPage = () => {
                           <strong>Factura:</strong> {order.sale.invoiceNumber}
                         </span>
                       )}
+                      {order.payment?.providerPaymentId && (
+                        <span>
+                          <strong>ID Pago MP:</strong>{" "}
+                          <code>{order.payment.providerPaymentId}</code>
+                          {order.payment?.providerStatus
+                            ? ` (${order.payment.providerStatus})`
+                            : ""}
+                        </span>
+                      )}
                     </div>
+
+                    {order.payment?.needsReview && (
+                      <div className="panel-banner panel-banner--error" role="alert">
+                        <strong>Atención: revisión manual requerida.</strong>{" "}
+                        {order.payment.providerStatus === "approved_after_cancel"
+                          ? "Se acreditó un pago de Mercado Pago sobre un pedido que ya estaba cancelado. Revisar reembolso o reactivación."
+                          : "Hubo una discrepancia o reembolso informado por la pasarela de pago."}
+                      </div>
+                    )}
+
+                    {(order.payment?.receiptUrl ||
+                      order.payment?.receiptReference) && (
+                      <div className="panel-note">
+                        <strong>Comprobante de transferencia:</strong>{" "}
+                        {order.payment.receiptReference && (
+                          <span>
+                            Ref. <code>{order.payment.receiptReference}</code> ·{" "}
+                          </span>
+                        )}
+                        {order.payment.receiptUploadedAt && (
+                          <span>
+                            Enviado {formatDateTime(order.payment.receiptUploadedAt)}{" "}
+                          </span>
+                        )}
+                        {order.payment.receiptUrl && (
+                          <a
+                            href={order.payment.receiptUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            style={{
+                              fontWeight: 700,
+                              color: "#2d2a26",
+                              textDecoration: "underline",
+                            }}
+                          >
+                            Ver imagen del comprobante
+                          </a>
+                        )}
+                      </div>
+                    )}
 
                     <ul className="panel-items-list">
                       {(order.products || []).map((item, idx) => (
@@ -425,6 +519,18 @@ const StaffPanelPage = () => {
 
                       {isPending && (
                         <div className="panel-actions">
+                          {!isPaid &&
+                            ["card", "online"].includes(order.payment?.method) && (
+                              <button
+                                type="button"
+                                className="panel-btn panel-btn--secondary"
+                                disabled={isBusy}
+                                onClick={() => handleSyncOrderPayment(order._id)}
+                              >
+                                {isBusy ? "Verificando..." : "Sincronizar MP"}
+                              </button>
+                            )}
+
                           {!isPaid && (
                             <button
                               type="button"
@@ -480,6 +586,50 @@ const StaffPanelPage = () => {
                               </button>
                             </div>
                           )}
+
+                          {confirmCancelOrderId === order._id ? (
+                            <>
+                              <button
+                                type="button"
+                                className="panel-btn panel-btn--danger-solid"
+                                disabled={isBusy}
+                                onClick={() => handleCancelOrder(order._id)}
+                              >
+                                Confirmar cancelación
+                              </button>
+                              <button
+                                type="button"
+                                className="panel-btn panel-btn--secondary"
+                                onClick={() => setConfirmCancelOrderId(null)}
+                              >
+                                Volver
+                              </button>
+                            </>
+                          ) : (
+                            <button
+                              type="button"
+                              className="panel-btn panel-btn--warning"
+                              disabled={isBusy}
+                              onClick={() => setConfirmCancelOrderId(order._id)}
+                            >
+                              Cancelar pedido
+                            </button>
+                          )}
+                        </div>
+                      )}
+
+                      {order.status === "cancelled" && isPaid && (
+                        <div className="panel-actions">
+                          <button
+                            type="button"
+                            className="panel-btn panel-btn--danger"
+                            disabled={isBusy}
+                            onClick={() =>
+                              handlePaymentUpdate(order._id, "refunded")
+                            }
+                          >
+                            Marcar reembolsado
+                          </button>
                         </div>
                       )}
                     </div>

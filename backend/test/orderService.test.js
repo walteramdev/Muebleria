@@ -12,6 +12,8 @@ const {
   createOrder,
   confirmOrder,
   updateOrderPaymentStatus,
+  submitTransferReceipt,
+  cancelOrder,
 } = require("../src/services/orderService");
 
 const makeQuery = (resolvedValue) => ({
@@ -71,6 +73,8 @@ describe("orderService (seguridad P0 y flujo P2)", () => {
       });
       return { _id: clientId, user: userId };
     });
+
+    t.mock.method(Order, "countDocuments", async () => 0);
 
     t.mock.method(Product, "findOne", () =>
       makeQuery({ _id: prodId, name: "Mesa", brand: "Roble", price: 500, stock: 3 }),
@@ -162,5 +166,110 @@ describe("orderService (seguridad P0 y flujo P2)", () => {
     assert.equal(cashRegisterDoc.movements[0].method, "cash");
     assert.equal(cashRegisterDoc.movements[0].amount, 400);
     assert.equal(fakeSession.committed, true);
+  });
+
+  it("createOrder rechaza con 429 si el cliente supera el límite de pedidos pendientes", async (t) => {
+    const userId = new mongoose.Types.ObjectId();
+    const clientId = new mongoose.Types.ObjectId();
+    const prodId = new mongoose.Types.ObjectId();
+
+    t.mock.method(Client, "findOne", async () => ({ _id: clientId, user: userId }));
+    t.mock.method(Order, "countDocuments", async () => 5);
+
+    await assert.rejects(
+      () =>
+        createOrder({
+          userId: userId.toString(),
+          products: [{ product: prodId.toString(), quantity: 1 }],
+          paymentMethod: "transfer",
+        }),
+      (err) => err.status === 429,
+    );
+  });
+
+  it("submitTransferReceipt rechaza URLs fuera de Cloudinary y nunca marca paid automáticamente", async (t) => {
+    const userId = new mongoose.Types.ObjectId();
+    const clientId = new mongoose.Types.ObjectId();
+    const orderId = new mongoose.Types.ObjectId();
+    const orderDoc = {
+      _id: orderId,
+      client: clientId,
+      status: "pending",
+      payment: { method: "transfer", status: "pending", amount: 1200 },
+      async save() {},
+    };
+
+    t.mock.method(Client, "findOne", async () => ({ _id: clientId, user: userId }));
+    t.mock.method(Order, "findById", async () => orderDoc);
+
+    await assert.rejects(
+      () =>
+        submitTransferReceipt({
+          orderId: orderId.toString(),
+          userId: userId.toString(),
+          receiptUrl: "https://evil.example.com/phishing.png",
+        }),
+      (err) => err.status === 400,
+    );
+
+    const updated = await submitTransferReceipt({
+      orderId: orderId.toString(),
+      userId: userId.toString(),
+      receiptReference: "OP-998877",
+      receiptUrl:
+        "https://res.cloudinary.com/dueakzjkm/image/upload/v1/comprobante.jpg",
+    });
+
+    assert.equal(updated.payment.status, "pending");
+    assert.equal(updated.payment.receiptReference, "OP-998877");
+    assert.ok(updated.payment.receiptUploadedAt instanceof Date);
+  });
+
+  it("cancelOrder impide al cliente cancelar un pedido ya pagado pero permite cancelar impago", async (t) => {
+    const userId = new mongoose.Types.ObjectId();
+    const clientId = new mongoose.Types.ObjectId();
+    const orderId = new mongoose.Types.ObjectId();
+
+    const paidOrder = {
+      _id: orderId,
+      client: clientId,
+      status: "pending",
+      payment: { method: "card", status: "paid" },
+      async save() {},
+    };
+
+    t.mock.method(Client, "findOne", async () => ({ _id: clientId, user: userId }));
+    const findMock = t.mock.method(Order, "findById", async () => paidOrder);
+
+    await assert.rejects(
+      () =>
+        cancelOrder({
+          orderId: orderId.toString(),
+          userId: userId.toString(),
+          role: "client",
+        }),
+      (err) => err.status === 400,
+    );
+
+    const unpaidOrder = {
+      _id: orderId,
+      client: clientId,
+      status: "pending",
+      payment: { method: "cash", status: "pending" },
+      saved: false,
+      async save() {
+        this.saved = true;
+      },
+    };
+    findMock.mock.mockImplementation(async () => unpaidOrder);
+
+    const cancelled = await cancelOrder({
+      orderId: orderId.toString(),
+      userId: userId.toString(),
+      role: "client",
+    });
+
+    assert.equal(cancelled.status, "cancelled");
+    assert.equal(unpaidOrder.saved, true);
   });
 });

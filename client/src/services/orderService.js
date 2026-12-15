@@ -48,12 +48,43 @@ export const updateOrderPayment = async (orderId, status) => {
   return handleResponse(response);
 };
 
+export const createOrder = async ({ paymentMethod, products }) => {
+  const response = await fetch(BASE_URL, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify({ paymentMethod, products }),
+  });
+  return handleResponse(response);
+};
+
 export const confirmOrder = async (orderId, employeeId) => {
   const response = await fetch(`${BASE_URL}/${orderId}/confirm`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     credentials: "include",
     body: JSON.stringify({ employeeId }),
+  });
+  return handleResponse(response);
+};
+
+export const submitTransferReceipt = async (
+  orderId,
+  { receiptReference = "", receiptUrl = "", receiptPublicId = "" },
+) => {
+  const response = await fetch(`${BASE_URL}/${orderId}/transfer-receipt`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify({ receiptReference, receiptUrl, receiptPublicId }),
+  });
+  return handleResponse(response);
+};
+
+export const cancelOrder = async (orderId) => {
+  const response = await fetch(`${BASE_URL}/${orderId}/cancel`, {
+    method: "PATCH",
+    credentials: "include",
   });
   return handleResponse(response);
 };

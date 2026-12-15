@@ -103,7 +103,7 @@ const saleSchema = new mongoose.Schema(
       {
         method: {
           type: String,
-          enum: ["cash", "card", "transfer"],
+          enum: ["cash", "card", "transfer", "online"],
           required: true,
         },
 

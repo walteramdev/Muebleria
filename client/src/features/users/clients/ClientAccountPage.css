@@ -452,6 +452,26 @@
   color: #2c241e;
 }
 
+.account-order-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  margin-top: 0.9rem;
+  padding-top: 0.85rem;
+  border-top: 1px dashed rgba(217, 179, 130, 0.45);
+}
+
+.account-btn--danger {
+  background: #c95d4e;
+  color: #fff;
+}
+
+.account-btn--danger-outline {
+  background: rgba(201, 93, 78, 0.1);
+  color: #9e3528;
+  border-color: rgba(201, 93, 78, 0.35);
+}
+
 @media (max-width: 720px) {
   .account-page {
     padding: 7.5rem 1rem 3rem;

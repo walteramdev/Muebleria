@@ -6,6 +6,8 @@ const {
   createOrderController,
   updateOrderPaymentController,
   confirmOrderController,
+  submitTransferReceiptController,
+  cancelOrderController,
 } = require("../controllers/OrderController");
 const { protect } = require("../middleware/authMiddleware");
 const authorizeRoles = require("../middleware/authorizeRoles");
@@ -45,6 +47,22 @@ router.post(
   protect,
   authorizeRoles("manager", "admin"),
   confirmOrderController,
+);
+
+// Adjuntar comprobante / referencia de transferencia (solo cliente dueño)
+router.post(
+  "/:orderId/transfer-receipt",
+  protect,
+  authorizeRoles("client"),
+  submitTransferReceiptController,
+);
+
+// Cancelar pedido pendiente (cliente dueño o manager/admin)
+router.patch(
+  "/:orderId/cancel",
+  protect,
+  authorizeRoles("client", "manager", "admin"),
+  cancelOrderController,
 );
 
 module.exports = router;

@@ -1,4 +1,4 @@
-import { useContext, useEffect, useState } from "react";
+import { useContext, useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { AuthContext } from "../../../../auth/AuthContext";
 import {
@@ -6,9 +6,18 @@ import {
   createMyClientProfile,
   updateMyClientProfile,
 } from "../../../services/clientService";
-import { getOrders } from "../../../services/orderService";
+import { getOrders, cancelOrder } from "../../../services/orderService";
+import {
+  getBankInfo,
+  createMercadoPagoPreference,
+  syncMercadoPagoPayment,
+} from "../../../services/paymentService";
 import { formatPrice } from "../../../utils/formatters";
+import TransferReceiptPanel from "../../cart/TransferReceiptPanel";
 import "./ClientAccountPage.css";
+
+const STALE_PENDING_HOURS = 24;
+const STALE_PENDING_MS = STALE_PENDING_HOURS * 60 * 60 * 1000;
 
 const CLIENT_STATUS_LABELS = {
   active: "Activo",
@@ -35,7 +44,7 @@ const PAYMENT_STATUS_LABELS = {
 
 const PAYMENT_METHOD_LABELS = {
   cash: "Efectivo en local",
-  card: "Tarjeta",
+  card: "Tarjeta / Mercado Pago",
   transfer: "Transferencia bancaria",
   online: "Pago online",
 };
@@ -62,6 +71,13 @@ const EMPTY_FORM = {
   notes: "",
 };
 
+const extractOrdersList = (ordersData) =>
+  Array.isArray(ordersData?.orders)
+    ? ordersData.orders
+    : Array.isArray(ordersData)
+      ? ordersData
+      : [];
+
 const ClientAccountPage = () => {
   const { user } = useContext(AuthContext);
   const [searchParams, setSearchParams] = useSearchParams();
@@ -72,36 +88,71 @@ const ClientAccountPage = () => {
   const [clientProfile, setClientProfile] = useState(null);
   const [formData, setFormData] = useState(EMPTY_FORM);
   const [orders, setOrders] = useState([]);
+  const [bankInfo, setBankInfo] = useState(null);
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [refreshingOrders, setRefreshingOrders] = useState(false);
+  const [busyOrderId, setBusyOrderId] = useState(null);
+  const [openTransferOrderId, setOpenTransferOrderId] = useState(null);
+  const [confirmCancelOrderId, setConfirmCancelOrderId] = useState(null);
   const [error, setError] = useState(null);
   const [successMessage, setSuccessMessage] = useState(null);
+  const [paymentReturnNotice, setPaymentReturnNotice] = useState(null);
 
   useEffect(() => {
     let isMounted = true;
+    const returnStatus = searchParams.get("payment_return");
+    const returnOrderId = searchParams.get("orderId");
 
     const loadAccountData = async () => {
       try {
         setLoading(true);
         setError(null);
 
-        const [profile, ordersData] = await Promise.all([
+        if (returnStatus && returnOrderId) {
+          try {
+            const syncRes = await syncMercadoPagoPayment(returnOrderId);
+            if (isMounted) {
+              const verifiedStatus = syncRes?.order?.payment?.status;
+              if (verifiedStatus === "paid") {
+                setPaymentReturnNotice({
+                  type: "success",
+                  text: "Pago verificado con Mercado Pago. Tu pedido quedó abonado y en espera de confirmación del local.",
+                });
+              } else if (verifiedStatus === "failed") {
+                setPaymentReturnNotice({
+                  type: "error",
+                  text: "Mercado Pago informó que el pago fue rechazado o cancelado. Podés reintentarlo desde el pedido.",
+                });
+              } else {
+                setPaymentReturnNotice({
+                  type: "warning",
+                  text: "Recibimos tu regreso desde Mercado Pago. Si el pago está en proceso, se actualizará automáticamente al acreditarse.",
+                });
+              }
+            }
+          } catch {
+            if (isMounted) {
+              setPaymentReturnNotice({
+                type: "warning",
+                text: "Volviste de Mercado Pago. Podés usar 'Verificar pago' en tu pedido para consultar el estado acreditado.",
+              });
+            }
+          }
+        }
+
+        const [profile, ordersData, info] = await Promise.all([
           getMyClientProfile(),
           getOrders(),
+          getBankInfo().catch(() => null),
         ]);
 
         if (!isMounted) return;
 
-        const clientOrders = Array.isArray(ordersData?.orders)
-          ? ordersData.orders
-          : Array.isArray(ordersData)
-            ? ordersData
-            : [];
-
         setClientProfile(profile);
-        setOrders(clientOrders);
+        setOrders(extractOrdersList(ordersData));
+        setBankInfo(info);
 
         if (profile) {
           setFormData({
@@ -114,6 +165,11 @@ const ClientAccountPage = () => {
           });
         } else {
           setFormData(EMPTY_FORM);
+        }
+
+        if (returnStatus) {
+          setActiveTab("orders");
+          setSearchParams({ tab: "pedidos" }, { replace: true });
         }
       } catch (err) {
         if (!isMounted) return;
@@ -130,7 +186,20 @@ const ClientAccountPage = () => {
     return () => {
       isMounted = false;
     };
+    // Solo se ejecuta al montar la página para cargar datos y verificar retorno de pasarela
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  const stalePendingOrders = useMemo(() => {
+    const now = Date.now();
+    return orders.filter((order) => {
+      if (order.status !== "pending" || order.payment?.status === "paid") {
+        return false;
+      }
+      const createdMs = new Date(order.createdAt).getTime();
+      return Number.isFinite(createdMs) && now - createdMs >= STALE_PENDING_MS;
+    });
+  }, [orders]);
 
   const handleSelectTab = (tab) => {
     setActiveTab(tab);
@@ -234,16 +303,61 @@ const ClientAccountPage = () => {
       setRefreshingOrders(true);
       setError(null);
       const ordersData = await getOrders();
-      const clientOrders = Array.isArray(ordersData?.orders)
-        ? ordersData.orders
-        : Array.isArray(ordersData)
-          ? ordersData
-          : [];
-      setOrders(clientOrders);
+      setOrders(extractOrdersList(ordersData));
     } catch (err) {
       setError(err.message || "No se pudieron actualizar tus pedidos.");
     } finally {
       setRefreshingOrders(false);
+    }
+  };
+
+  const handlePayWithMercadoPago = async (orderId) => {
+    setError(null);
+    setSuccessMessage(null);
+    setBusyOrderId(`mp-${orderId}`);
+    try {
+      const pref = await createMercadoPagoPreference(orderId);
+      if (!pref?.initPoint) {
+        throw new Error("No se pudo obtener el enlace de Mercado Pago.");
+      }
+      window.location.assign(pref.initPoint);
+    } catch (err) {
+      setError(err.message || "No se pudo iniciar el pago con Mercado Pago.");
+      setBusyOrderId(null);
+    }
+  };
+
+  const handleSyncPayment = async (orderId) => {
+    setError(null);
+    setSuccessMessage(null);
+    setBusyOrderId(`sync-${orderId}`);
+    try {
+      const res = await syncMercadoPagoPayment(orderId);
+      setSuccessMessage(
+        res.message || "Estado verificado con Mercado Pago.",
+      );
+      await handleRefreshOrders();
+    } catch (err) {
+      setError(err.message || "No se pudo verificar el estado del pago.");
+    } finally {
+      setBusyOrderId(null);
+    }
+  };
+
+  const handleCancelOrder = async (orderId) => {
+    setError(null);
+    setSuccessMessage(null);
+    setBusyOrderId(`cancel-${orderId}`);
+    try {
+      const res = await cancelOrder(orderId);
+      setSuccessMessage(res.message || "Pedido cancelado correctamente.");
+      setConfirmCancelOrderId(null);
+      setOpenTransferOrderId((prev) => (prev === orderId ? null : prev));
+      await handleRefreshOrders();
+    } catch (err) {
+      setError(err.message || "No se pudo cancelar el pedido.");
+    } finally {
+      setBusyOrderId(null);
     }
   };
 
@@ -284,6 +398,39 @@ const ClientAccountPage = () => {
             <span className="account-tab-count">{orders.length}</span>
           </button>
         </nav>
+
+        {!loading && stalePendingOrders.length > 0 && (
+          <div className="account-alert account-alert--warning" role="status">
+            <span>
+              Tenés{" "}
+              <strong>
+                {stalePendingOrders.length === 1
+                  ? "1 pedido pendiente de pago"
+                  : `${stalePendingOrders.length} pedidos pendientes de pago`}
+              </strong>{" "}
+              desde hace más de {STALE_PENDING_HOURS} hs. Podés completar el
+              pago o cancelarlo si ya no lo necesitás.
+            </span>
+            {activeTab !== "orders" && (
+              <button
+                type="button"
+                className="account-btn account-btn--ghost"
+                onClick={() => handleSelectTab("orders")}
+              >
+                Ver mis pedidos
+              </button>
+            )}
+          </div>
+        )}
+
+        {paymentReturnNotice && (
+          <div
+            className={`account-alert account-alert--${paymentReturnNotice.type}`}
+            role="status"
+          >
+            <span>{paymentReturnNotice.text}</span>
+          </div>
+        )}
 
         {error && (
           <div className="account-alert account-alert--error" role="alert">
@@ -502,72 +649,183 @@ const ClientAccountPage = () => {
               </div>
             ) : (
               <div className="account-orders-list">
-                {orders.map((order) => (
-                  <article key={order._id} className="account-order-card">
-                    <div className="account-order-head">
-                      <div>
-                        <span className="account-order-code">
-                          {order.orderNumber}
-                        </span>
-                        <span className="account-order-date">
-                          {formatDateTime(order.createdAt)}
-                        </span>
-                      </div>
-                      <div className="account-order-badges">
-                        <span
-                          className={`account-badge account-badge--order-${order.status}`}
-                        >
-                          {ORDER_STATUS_LABELS[order.status] || order.status}
-                        </span>
-                        <span
-                          className={`account-badge account-badge--pay-${order.payment?.status || "pending"}`}
-                        >
-                          {PAYMENT_STATUS_LABELS[order.payment?.status] ||
-                            order.payment?.status ||
-                            "Pendiente"}
-                        </span>
-                      </div>
-                    </div>
+                {orders.map((order) => {
+                  const isPending = order.status === "pending";
+                  const paymentStatus = order.payment?.status || "pending";
+                  const isPaid = paymentStatus === "paid";
+                  const isMpMethod = ["card", "online"].includes(
+                    order.payment?.method,
+                  );
+                  const isTransfer = order.payment?.method === "transfer";
+                  const hasReceiptInReview =
+                    isTransfer &&
+                    !isPaid &&
+                    Boolean(order.payment?.receiptUploadedAt);
 
-                    <ul className="account-order-items">
-                      {(order.products || []).map((item, index) => (
-                        <li
-                          key={`${order._id}-${item.product || index}`}
-                          className="account-order-item"
-                        >
-                          <span className="account-order-item-name">
-                            {item.name} <strong>×{item.quantity}</strong>
+                  return (
+                    <article key={order._id} className="account-order-card">
+                      <div className="account-order-head">
+                        <div>
+                          <span className="account-order-code">
+                            {order.orderNumber}
                           </span>
-                          <span className="account-order-item-price">
-                            {formatPrice(item.subtotal)}
+                          <span className="account-order-date">
+                            {formatDateTime(order.createdAt)}
                           </span>
-                        </li>
-                      ))}
-                    </ul>
+                        </div>
+                        <div className="account-order-badges">
+                          <span
+                            className={`account-badge account-badge--order-${order.status}`}
+                          >
+                            {ORDER_STATUS_LABELS[order.status] || order.status}
+                          </span>
+                          <span
+                            className={`account-badge account-badge--pay-${paymentStatus}`}
+                          >
+                            {hasReceiptInReview
+                              ? "Comprobante en revisión"
+                              : PAYMENT_STATUS_LABELS[paymentStatus] ||
+                                paymentStatus}
+                          </span>
+                        </div>
+                      </div>
 
-                    <div className="account-order-foot">
-                      <div className="account-order-meta">
-                        <span>
-                          Medio de pago:{" "}
-                          <strong>
-                            {PAYMENT_METHOD_LABELS[order.payment?.method] ||
-                              order.payment?.method ||
-                              "—"}
-                          </strong>
-                        </span>
-                        {order.sale?.invoiceNumber && (
+                      <ul className="account-order-items">
+                        {(order.products || []).map((item, index) => (
+                          <li
+                            key={`${order._id}-${item.product || index}`}
+                            className="account-order-item"
+                          >
+                            <span className="account-order-item-name">
+                              {item.name} <strong>×{item.quantity}</strong>
+                            </span>
+                            <span className="account-order-item-price">
+                              {formatPrice(item.subtotal)}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+
+                      <div className="account-order-foot">
+                        <div className="account-order-meta">
                           <span>
-                            Comprobante:{" "}
-                            <code>{order.sale.invoiceNumber}</code>
+                            Medio de pago:{" "}
+                            <strong>
+                              {PAYMENT_METHOD_LABELS[order.payment?.method] ||
+                                order.payment?.method ||
+                                "—"}
+                            </strong>
                           </span>
+                          {order.payment?.providerPaymentId && (
+                            <span>
+                              ID Pago MP:{" "}
+                              <code>{order.payment.providerPaymentId}</code>
+                            </span>
+                          )}
+                          {order.sale?.invoiceNumber && (
+                            <span>
+                              Comprobante:{" "}
+                              <code>{order.sale.invoiceNumber}</code>
+                            </span>
+                          )}
+                        </div>
+                        <div className="account-order-total">
+                          Total: <strong>{formatPrice(order.total)}</strong>
+                        </div>
+                      </div>
+
+                      {isPending && !isPaid && (
+                        <div className="account-order-actions">
+                          {isMpMethod && (
+                            <>
+                              <button
+                                type="button"
+                                className="account-btn account-btn--primary"
+                                onClick={() => handlePayWithMercadoPago(order._id)}
+                                disabled={busyOrderId === `mp-${order._id}`}
+                              >
+                                {busyOrderId === `mp-${order._id}`
+                                  ? "Abriendo Mercado Pago..."
+                                  : paymentStatus === "failed"
+                                    ? "Reintentar pago con Mercado Pago"
+                                    : "Pagar con Mercado Pago"}
+                              </button>
+                              <button
+                                type="button"
+                                className="account-btn account-btn--ghost"
+                                onClick={() => handleSyncPayment(order._id)}
+                                disabled={busyOrderId === `sync-${order._id}`}
+                              >
+                                {busyOrderId === `sync-${order._id}`
+                                  ? "Verificando..."
+                                  : "Verificar pago"}
+                              </button>
+                            </>
+                          )}
+
+                          {isTransfer && (
+                            <button
+                              type="button"
+                              className="account-btn account-btn--primary"
+                              onClick={() =>
+                                setOpenTransferOrderId((prev) =>
+                                  prev === order._id ? null : order._id,
+                                )
+                              }
+                            >
+                              {openTransferOrderId === order._id
+                                ? "Ocultar transferencia"
+                                : hasReceiptInReview
+                                  ? "Ver datos / actualizar comprobante"
+                                  : "Ver datos bancarios y cargar comprobante"}
+                            </button>
+                          )}
+
+                          {confirmCancelOrderId === order._id ? (
+                            <>
+                              <button
+                                type="button"
+                                className="account-btn account-btn--danger"
+                                onClick={() => handleCancelOrder(order._id)}
+                                disabled={busyOrderId === `cancel-${order._id}`}
+                              >
+                                {busyOrderId === `cancel-${order._id}`
+                                  ? "Cancelando..."
+                                  : "Confirmar cancelación"}
+                              </button>
+                              <button
+                                type="button"
+                                className="account-btn account-btn--ghost"
+                                onClick={() => setConfirmCancelOrderId(null)}
+                              >
+                                Volver
+                              </button>
+                            </>
+                          ) : (
+                            <button
+                              type="button"
+                              className="account-btn account-btn--danger-outline"
+                              onClick={() => setConfirmCancelOrderId(order._id)}
+                            >
+                              Cancelar pedido
+                            </button>
+                          )}
+                        </div>
+                      )}
+
+                      {isPending &&
+                        !isPaid &&
+                        isTransfer &&
+                        openTransferOrderId === order._id && (
+                          <TransferReceiptPanel
+                            order={order}
+                            bankInfo={bankInfo}
+                            onReceiptSubmitted={() => handleRefreshOrders()}
+                          />
                         )}
-                      </div>
-                      <div className="account-order-total">
-                        Total: <strong>{formatPrice(order.total)}</strong>
-                      </div>
-                    </div>
-                  </article>
-                ))}
+                    </article>
+                  );
+                })}
               </div>
             )}
           </section>

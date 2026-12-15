@@ -24,7 +24,7 @@ No existe `package.json` en la raíz; `backend/` y `client/` se gestionan de for
 
 - `backend/` — API REST Express + Mongoose:
   - Punto de entrada real: `backend/server.js` `[VERIFICADO: backend/package.json:8-9]` *(nota: `package.json:5` declara `"main": "index.js"`, archivo inexistente — `AUD-003`)*.
-  - Capas bajo `backend/src/`: `config/` (1), `models/` (8), `controllers/` (9), `routes/` (9), `services/` (5), `middleware/` (3) `[VERIFICADO]`.
+  - Capas bajo `backend/src/`: `config/` (1), `models/` (8), `controllers/` (10), `routes/` (10), `services/` (6), `middleware/` (3), `utils/` (1) `[VERIFICADO]`.
 - `client/` — SPA React + Vite:
   - Punto de entrada: `client/index.html:17` → `client/src/main.jsx` → `client/src/App.jsx` `[VERIFICADO]`.
   - Autenticación cliente ubicada **fuera de `src/`**: `client/auth/AuthContext.js` y `client/auth/AuthProvider.jsx` `[VERIFICADO]`.
@@ -72,6 +72,10 @@ No existe `package.json` en la raíz; `backend/` y `client/` se gestionan de for
 | `backend/.env` | `CORS_ORIGINS` | Lista opcional de orígenes CORS permitidos separados por coma (obligatoria en producción; en desarrollo sin definir permite `localhost` y LAN privada) `[VERIFICADO: backend/server.js:27-88]` |
 | `backend/.env` | `EMAIL_USER` | Cuenta Gmail remitente y destinataria del formulario de contacto `[VERIFICADO: contactController.js:11, 19, 25-26]` |
 | `backend/.env` | `EMAIL_PASS` | Contraseña/App Password de Gmail para Nodemailer `[VERIFICADO: contactController.js:11, 20]` |
+| `backend/.env` | `MP_ACCESS_TOKEN`, `MP_WEBHOOK_SECRET`, `MP_USE_SANDBOX`, `MP_ALLOW_UNSIGNED_WEBHOOKS` | Integración Mercado Pago Checkout Pro, verificación HMAC-SHA256 de webhooks y modo sandbox `[VERIFICADO: paymentService.js]` |
+| `backend/.env` | `BACKEND_PUBLIC_URL`, `FRONTEND_URL` | URLs públicas para `notification_url` y `back_urls` de Mercado Pago `[VERIFICADO: paymentService.js]` |
+| `backend/.env` | `BANK_NAME`, `BANK_ACCOUNT_HOLDER`, `BANK_ALIAS`, `BANK_CBU`, `BANK_CUIT`, `WHATSAPP_NUMBER` | Datos públicos no sensibles de transferencia bancaria y WhatsApp expuestos en `GET /api/payments/bank-info` `[VERIFICADO: paymentService.js]` |
+| `backend/.env` | `MAX_PENDING_ORDERS_PER_CLIENT`, `CLOUDINARY_CLOUD_NAME` | Límite de pedidos `pending` simultáneos por cliente (default `5`) y cloud autorizado para URLs de comprobantes `[VERIFICADO: orderService.js]` |
 | Frontend (Vite) | `VITE_API_URL` | Base URL de la API (fallback: `http://${window.location.hostname}:5000/api`) `[VERIFICADO: client/src/config.js:1-2]` |
 | Frontend (Vite) | `VITE_CLOUDINARY_CLOUD_NAME` | Nombre de cuenta Cloudinary para uploads y URLs optimizadas (fallback actual para dev local) `[VERIFICADO: client/src/config.js:4-5]` |
 | Frontend (Vite) | `VITE_CLOUDINARY_UPLOAD_PRESET` | Preset unsigned de Cloudinary (fallback actual para dev local) `[VERIFICADO: client/src/config.js:7-8]` |
@@ -87,15 +91,15 @@ No existe `package.json` en la raíz; `backend/` y `client/` se gestionan de for
 | `Employee` | `user` (ref `User`, unique), `nationalId` (unique), `firstName`, `lastName`, `phone`, `address`, `notes`, `maritalStatus`, `status` (`active`/`inactive`/`suspended`) | `→ User`, `← Sale` | Sí `[VERIFICADO: Employee.js:3-49]` |
 | `Category` | `name` (unique), `shortDescription`, `subcategories[{ _id, name }]`, `image` | Referenciada por `Product.category` y `Product.subcategory` (`ObjectId`) | Sí `[VERIFICADO: Category.js:3-45]` |
 | `Product` | `barcode` (unique), `name`, `shortDescription`, `description`, `price`, `stock`, `brand`, `supplier`, `category` (`ObjectId` ref `Category`), `subcategory` (`ObjectId` subdocumento de `Category.subcategories`), `features` (20 claves opcionales, 2 con tilde), `images[]` (`{ url, public_id }`, mínimo 1) | `→ Category`, `← Order.products[]`, `← Sale.products[]` | Sí `[VERIFICADO: Product.js:3-102]` *(script de migración en `backend/scripts/migrateProductCategories.js`)* |
-| `Order` | `orderNumber` (unique), `client` (ref `Client`), `sale` (ref `Sale`?), `products[]` (snapshot), `subtotal`, `totalDiscount`, `total`, `status` (`pending`/`confirmed`/`preparing`/`ready`/`cancelled`/`delivered`), `payment` (`method`, `status`, `amount`) | `→ Client`, `→ Sale`, `→ Product` | No `[VERIFICADO: Order.js:3-117]` |
-| `Sale` | `invoiceNumber` (unique), `client` (ref `Client`?), `employee` (ref `Employee`), `order` (ref `Order`?), `products[]` (snapshot), `subtotal`, `totalDiscount`, `total`, `payments[]` (`cash`/`card`/`transfer`), `change`, `status` (`completed`/`cancelled`) | `→ Client`, `→ Employee`, `→ Order`, `→ Product` | No `[VERIFICADO: Sale.js:3-132]` |
+| `Order` | `orderNumber` (unique), `client` (ref `Client`), `sale` (ref `Sale`?), `products[]` (snapshot), `subtotal`, `totalDiscount`, `total`, `status` (`pending`/`confirmed`/`preparing`/`ready`/`cancelled`/`delivered`), `payment` (`method`, `status`, `amount`, `provider`, `preferenceId`, `providerPaymentId` índice único parcial, `providerStatus`, `paidAt`, `needsReview`, `receiptUrl`/`receiptPublicId`/`receiptReference`/`receiptUploadedAt`) | `→ Client`, `→ Sale`, `→ Product` | No `[VERIFICADO: Order.js:3-185]` |
+| `Sale` | `invoiceNumber` (unique), `client` (ref `Client`?), `employee` (ref `Employee`), `order` (ref `Order`?), `products[]` (snapshot), `subtotal`, `totalDiscount`, `total`, `payments[]` (`cash`/`card`/`transfer`/`online`), `change`, `status` (`completed`/`cancelled`) | `→ Client`, `→ Employee`, `→ Order`, `→ Product` | No `[VERIFICADO: Sale.js:3-134]` |
 | `CashRegister` | `date`, `openingAmount`, `closingAmount`, `expectedAmount`, `difference`, `openedBy`, `closedBy`, `closedAt`, `status` (`open`/`closed`, índice único parcial para `"open"`), `movements[]` (`type: sale|expense`, `amount`, `method`, `reference`, `createdAt`) | `→ User` (`openedBy`/`closedBy`), vinculada a ventas por `reference: invoiceNumber` | No `[VERIFICADO: CashRegister.js:3-99]` |
 
 **Seed automático al iniciar el backend:** `backend/server.js:40-85` inserta 5 categorías (`Outdoor`, `Living`, `Sofás`, `Comedor`, `Dormitorio`) si `Category.countDocuments() === 0` `[VERIFICADO]`.
 
 ---
 
-## 6. Referencia de API y cobertura real en Frontend (52 endpoints)
+## 6. Referencia de API y cobertura real en Frontend (58 endpoints)
 
 **Autenticación:** `protect` (`backend/src/middleware/authMiddleware.js:4-34`) verifica el JWT desde cookie `authToken` o header `Authorization: Bearer ...` y valida en MongoDB que el usuario siga activo y no borrado (revocación inmediata, `AUD-007` resuelto), hidratando `req.user` con `{ id, username, email, role }`. `authorizeRoles(...roles)` valida el rol y `backend/src/utils/roleHierarchy.js` aplica jerarquía estricta (`admin > manager > employee > client`).
 **Formato de error:** unificado en Bloque P1 — el middleware central (`server.js:171`), `CategoryController` y `contactController` responden `{ message, error: message }` para compatibilidad con todos los consumidores (`AUD-002` resuelto).
@@ -138,6 +142,12 @@ No existe `package.json` en la raíz; `backend/` y `client/` se gestionan de for
 | | `POST /api/orders` | `protect`, `client` | **Sí (`CartPage.jsx`)** | No descuenta stock; deriva `client` desde `req.user.id` (activo) y bloquea descuentos del body (`AUD-035`, `AUD-060`) |
 | | `PATCH /api/orders/:orderId/payment` | `protect`, `manager`/`admin` | **Sí (`StaffPanelPage.jsx`)** | Aprobación/actualización manual de `payment.status` (`paid`/`failed`/`refunded`, `AUD-034`) |
 | | `POST /api/orders/:orderId/confirm` | `protect`, `manager`/`admin` | **Sí (`StaffPanelPage.jsx`)** | Transacción: verifica `Employee` activo, exige `payment.status === "paid"`, e imputa a caja abierta si `payment.method === "cash"` (`AUD-033`) |
+| | `POST /api/orders/:orderId/transfer-receipt` | `protect`, `client` | **Sí (`TransferReceiptPanel.jsx`)** | Adjunta referencia y/o comprobante Cloudinary validado estrictamente; nunca marca `paid` automáticamente |
+| | `PATCH /api/orders/:orderId/cancel` | `protect`, `client`/`manager`/`admin` | **Sí (`ClientAccountPage.jsx`, `StaffPanelPage.jsx`)** | Cancela pedidos pendientes (impide al cliente cancelar si ya está `paid`) |
+| **Payments** | `GET /api/payments/bank-info` | Pública | **Sí (`CartPage.jsx`, `ClientAccountPage.jsx`)** | Datos públicos de transferencia desde `.env` |
+| | `POST /api/payments/mercadopago/preference` | `protect`, `client` | **Sí (`CartPage.jsx`, `ClientAccountPage.jsx`)** | Genera preferencia Checkout Pro solo desde montos en BD |
+| | `POST /api/payments/mercadopago/webhook` | Pública (HMAC fail-closed) | Servidor-a-servidor (Mercado Pago) | Valida firma `x-signature` + anti-replay + re-consulta API MP + idempotencia |
+| | `POST /api/payments/mercadopago/sync/:orderId` | `protect`, `client`/`manager`/`admin` | **Sí (`ClientAccountPage.jsx`, `StaffPanelPage.jsx`)** | Verificación servidor-a-servidor por `external_reference` contra API MP |
 | **Sales** | `GET /api/sales` | `protect`, `employee`/`manager`/`admin` | **Sí (`StaffPanelPage.jsx`)** | Listado poblado (`AUD-030` parcial) |
 | | `GET /api/sales/:id` | `protect`, `employee`/`manager`/`admin` | No *(helper listo en `saleService.js`)* | Detalle poblado (`AUD-030` parcial) |
 | | `POST /api/sales` | `protect`, `employee`/`manager`/`admin` | Sí (`SalesPage.jsx`) | Transacción: exige caja abierta, valida `nonCashPaid <= total`, calcula `change`, descuenta stock, guarda `Sale` y registra efectivo neto en caja (`AUD-037`, `AUD-038`) |
@@ -176,13 +186,13 @@ No existe `package.json` en la raíz; `backend/` y `client/` se gestionan de for
 |---|---|---|---|
 | `backend/` | `npm run dev` | `nodemon server.js` | Declarado (`backend/package.json:8`); no ejecutado por el agente |
 | `backend/` | `npm start` | `node server.js` | Declarado (`backend/package.json:9`); no ejecutado por el agente |
-| `backend/` | `npm test` | `node --test test/**/*.test.js` | Verificado en Bloque P5-B (`31/31` tests unitarios en 10 suites, `0` fallos, sin conexión a Atlas) |
+| `backend/` | `npm test` | `node --test test/**/*.test.js` | Verificado en Bloque P6 (`39/39` tests unitarios en 11 suites, `0` fallos, sin conexión a Atlas) |
 | `client/` | `npm run dev` | `vite` | Declarado (`client/package.json:7`); no ejecutado por el agente |
 | `client/` | `npm run build` | `vite build` | Verificado en Bloque P0 tras corregir `AUD-070` (`exit 0`, `built in 184ms`) |
 | `client/` | `npm run lint` | `eslint .` | Declarado (`client/package.json:9`); se ejecutó `npx eslint` sobre los 4 archivos de auth modificados en `6d8a6ba` (0 errores, 0 warnings) |
 | `client/` | `npm run preview` | `vite preview` | Declarado (`client/package.json:10`); no ejecutado por el agente |
 
 ### Estado de pruebas automatizadas `[VERIFICADO]`
-- **Backend (`backend/test/`):** 30 tests unitarios en 10 suites ejecutados con `node --test` (`inventoryService`, `saleService`, `orderService`, `cashRegisterService`, `authorizeRoles`, `roleHierarchy`, `protect`, `UserController`, `EmployeeController`, `ClientController`, `CategoryController`/`ProductController`), sin dependencias externas ni escritura en MongoDB Atlas.
+- **Backend (`backend/test/`):** 39 tests unitarios en 11 suites ejecutados con `node --test` (`inventoryService`, `saleService`, `orderService`, `paymentService`, `cashRegisterService`, `authorizeRoles`, `roleHierarchy`, `protect`, `UserController`, `EmployeeController`, `ClientController`, `CategoryController`/`ProductController`), sin dependencias externas ni escritura en MongoDB Atlas.
 - **Frontend (`client/`):** sin suite de tests automatizados; verificado mediante `npx eslint` y `npm run build` (`vite build`).
 - **Pendiente de cobertura end-to-end:** pruebas de integración HTTP reales contra una base de datos de test aislada (MongoDB en memoria o cluster de pruebas).

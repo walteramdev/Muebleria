@@ -61,6 +61,27 @@ const createOrder = async ({ userId, products, paymentMethod }) => {
   }
 
   // ---------------------------------
+  // Límite anti-abuso de pedidos pendientes por cliente
+  // ---------------------------------
+
+  const maxPendingOrders = Math.max(
+    1,
+    Number.parseInt(process.env.MAX_PENDING_ORDERS_PER_CLIENT || "5", 10) || 5,
+  );
+  const pendingCount = await Order.countDocuments({
+    client: clientDoc._id,
+    status: "pending",
+  });
+
+  if (pendingCount >= maxPendingOrders) {
+    const error = new Error(
+      `Alcanzaste el límite de ${maxPendingOrders} pedidos pendientes en curso. Completá el pago o cancelá uno antes de crear otro.`,
+    );
+    error.status = 429;
+    throw error;
+  }
+
+  // ---------------------------------
   // Validar productos
   // ---------------------------------
 
@@ -91,13 +112,20 @@ const createOrder = async ({ userId, products, paymentMethod }) => {
   // Validar método de pago
   // ---------------------------------
 
-  const allowedPaymentMethods = ["cash", "card", "transfer"];
+  const allowedPaymentMethods = ["cash", "card", "transfer", "online"];
 
   if (!allowedPaymentMethods.includes(paymentMethod)) {
     const error = new Error("Método de pago inválido.");
     error.status = 400;
     throw error;
   }
+
+  const defaultProviderByMethod = {
+    card: "mercadopago",
+    online: "mercadopago",
+    transfer: "bank_transfer",
+    cash: "cash_local",
+  };
 
   // ---------------------------------
   // Procesar productos
@@ -143,6 +171,7 @@ const createOrder = async ({ userId, products, paymentMethod }) => {
       method: paymentMethod,
       status: "pending",
       amount: total,
+      provider: defaultProviderByMethod[paymentMethod] || null,
     },
   });
 
@@ -401,14 +430,195 @@ const updateOrderPaymentStatus = async (orderId, paymentStatus) => {
   }
 
   if (order.status !== "pending") {
+    const allowRefundOnCancelled =
+      order.status === "cancelled" &&
+      paymentStatus === "refunded" &&
+      order.payment?.status === "paid";
+
+    if (!allowRefundOnCancelled) {
+      const error = new Error(
+        "Solo se puede actualizar el pago de pedidos pendientes.",
+      );
+      error.status = 400;
+      throw error;
+    }
+  }
+
+  order.payment.status = paymentStatus;
+  if (paymentStatus === "paid" && !order.payment.paidAt) {
+    order.payment.paidAt = new Date();
+  }
+  if (order.payment.needsReview) {
+    order.payment.needsReview = false;
+  }
+  await order.save();
+
+  return order;
+};
+
+const isValidCloudinaryReceiptUrl = (urlValue) => {
+  if (typeof urlValue !== "string" || urlValue.trim() === "") {
+    return false;
+  }
+
+  try {
+    const parsed = new URL(urlValue.trim());
+    if (parsed.protocol !== "https:") return false;
+    if (parsed.hostname !== "res.cloudinary.com") return false;
+
+    const allowedCloudName = (
+      process.env.CLOUDINARY_CLOUD_NAME || "dueakzjkm"
+    ).trim();
+    return parsed.pathname.startsWith(`/${allowedCloudName}/`);
+  } catch {
+    return false;
+  }
+};
+
+const submitTransferReceipt = async ({
+  orderId,
+  userId,
+  receiptReference,
+  receiptUrl,
+  receiptPublicId,
+}) => {
+  if (!orderId || !mongoose.Types.ObjectId.isValid(orderId)) {
+    const error = new Error("ID de pedido inválido.");
+    error.status = 400;
+    throw error;
+  }
+
+  const clientDoc = await Client.findOne({ user: userId, isDeleted: false });
+  if (!clientDoc) {
+    const error = new Error("No se encontró un perfil de cliente para este usuario.");
+    error.status = 403;
+    throw error;
+  }
+
+  const order = await Order.findById(orderId);
+  if (!order) {
+    const error = new Error("Pedido no encontrado.");
+    error.status = 404;
+    throw error;
+  }
+
+  if (String(order.client) !== String(clientDoc._id)) {
+    const error = new Error("No tenés permisos para modificar este pedido.");
+    error.status = 403;
+    throw error;
+  }
+
+  if (order.status !== "pending") {
     const error = new Error(
-      "Solo se puede actualizar el pago de pedidos pendientes.",
+      "Solo se puede adjuntar comprobante a pedidos pendientes.",
     );
     error.status = 400;
     throw error;
   }
 
-  order.payment.status = paymentStatus;
+  if (order.payment?.method !== "transfer") {
+    const error = new Error(
+      "Este pedido no corresponde a un pago por transferencia bancaria.",
+    );
+    error.status = 400;
+    throw error;
+  }
+
+  if (order.payment?.status === "paid") {
+    const error = new Error("El pago de este pedido ya fue aprobado.");
+    error.status = 400;
+    throw error;
+  }
+
+  const normalizedReference =
+    typeof receiptReference === "string" ? receiptReference.trim() : "";
+  const normalizedUrl =
+    typeof receiptUrl === "string" ? receiptUrl.trim() : "";
+  const normalizedPublicId =
+    typeof receiptPublicId === "string" ? receiptPublicId.trim() : "";
+
+  if (!normalizedReference && !normalizedUrl) {
+    const error = new Error(
+      "Debés ingresar el número de operación o subir la imagen del comprobante.",
+    );
+    error.status = 400;
+    throw error;
+  }
+
+  if (normalizedReference.length > 120) {
+    const error = new Error(
+      "La referencia del comprobante no puede superar los 120 caracteres.",
+    );
+    error.status = 400;
+    throw error;
+  }
+
+  if (normalizedUrl && !isValidCloudinaryReceiptUrl(normalizedUrl)) {
+    const error = new Error(
+      "La URL del comprobante no es válida o no pertenece al almacenamiento autorizado.",
+    );
+    error.status = 400;
+    throw error;
+  }
+
+  order.payment.provider = "bank_transfer";
+  if (normalizedReference) {
+    order.payment.receiptReference = normalizedReference;
+  }
+  if (normalizedUrl) {
+    order.payment.receiptUrl = normalizedUrl;
+    order.payment.receiptPublicId = normalizedPublicId || null;
+  }
+  order.payment.receiptUploadedAt = new Date();
+
+  if (order.payment.status === "failed") {
+    order.payment.status = "pending";
+  }
+
+  await order.save();
+  return order;
+};
+
+const cancelOrder = async ({ orderId, userId, role }) => {
+  if (!orderId || !mongoose.Types.ObjectId.isValid(orderId)) {
+    const error = new Error("ID de pedido inválido.");
+    error.status = 400;
+    throw error;
+  }
+
+  const order = await Order.findById(orderId);
+  if (!order) {
+    const error = new Error("Pedido no encontrado.");
+    error.status = 404;
+    throw error;
+  }
+
+  if (role === "client") {
+    const clientDoc = await Client.findOne({ user: userId, isDeleted: false });
+    if (!clientDoc || String(order.client) !== String(clientDoc._id)) {
+      const error = new Error("No tenés permisos para cancelar este pedido.");
+      error.status = 403;
+      throw error;
+    }
+
+    if (order.payment?.status === "paid") {
+      const error = new Error(
+        "No podés cancelar un pedido que ya fue pagado. Contactá al local para coordinar un reembolso.",
+      );
+      error.status = 400;
+      throw error;
+    }
+  }
+
+  if (order.status !== "pending") {
+    const error = new Error(
+      "Solo se pueden cancelar pedidos que aún están pendientes.",
+    );
+    error.status = 400;
+    throw error;
+  }
+
+  order.status = "cancelled";
   await order.save();
 
   return order;
@@ -420,4 +630,6 @@ module.exports = {
   getOrders,
   getOrderById,
   updateOrderPaymentStatus,
+  submitTransferReceipt,
+  cancelOrder,
 };

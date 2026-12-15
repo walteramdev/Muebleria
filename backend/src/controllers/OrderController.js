@@ -4,6 +4,8 @@ const {
   getOrders,
   getOrderById,
   updateOrderPaymentStatus,
+  submitTransferReceipt,
+  cancelOrder,
 } = require("../services/orderService");
 
 /**
@@ -107,10 +109,60 @@ const confirmOrderController = async (req, res, next) => {
   }
 };
 
+/**
+ * Adjuntar comprobante / referencia de transferencia bancaria (solo cliente dueño).
+ */
+const submitTransferReceiptController = async (req, res, next) => {
+  try {
+    const { orderId } = req.params;
+    const { receiptReference, receiptUrl, receiptPublicId } = req.body || {};
+
+    const order = await submitTransferReceipt({
+      orderId,
+      userId: req.user?.id,
+      receiptReference,
+      receiptUrl,
+      receiptPublicId,
+    });
+
+    return res.status(200).json({
+      message:
+        "Comprobante registrado correctamente. Quedará en revisión hasta confirmar la acreditación.",
+      order,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * Cancelar un pedido pendiente (cliente dueño si no fue pagado, o manager/admin).
+ */
+const cancelOrderController = async (req, res, next) => {
+  try {
+    const { orderId } = req.params;
+
+    const order = await cancelOrder({
+      orderId,
+      userId: req.user?.id,
+      role: req.user?.role,
+    });
+
+    return res.status(200).json({
+      message: "Pedido cancelado correctamente.",
+      order,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 module.exports = {
   getOrdersController,
   getOrderByIdController,
   createOrderController,
   updateOrderPaymentController,
   confirmOrderController,
+  submitTransferReceiptController,
+  cancelOrderController,
 };
